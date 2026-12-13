@@ -18,19 +18,22 @@ Popup {
 
     function entries() {
         const e = []
+        e.push({ label: qsTr("Create instance"), hint: qsTr("Action"), icon: "plus", run: () => Router.open("create") })
+        e.push({ label: qsTr("Accounts"), hint: qsTr("Action"), icon: "user", run: () => Router.openAccounts() })
+        e.push({ label: qsTr("Home"), hint: qsTr("Screen"), icon: "home", run: () => Router.go("home") })
+        e.push({ label: qsTr("Instances"), hint: qsTr("Screen"), icon: "grid", run: () => Router.go("instances") })
+        e.push({ label: qsTr("Browse mods"), hint: qsTr("Screen"), icon: "compass", run: () => Router.go("browse") })
+        e.push({ label: qsTr("Skins"), hint: qsTr("Screen"), icon: "skins", run: () => Router.go("skins") })
+        e.push({ label: qsTr("Friends"), hint: qsTr("Screen"), icon: "user", run: () => Router.go("friends") })
+        e.push({ label: qsTr("Appearance"), hint: qsTr("Screen"), icon: "palette", run: () => Router.go("appearance") })
+        e.push({ label: qsTr("Theme gallery"), hint: qsTr("Screen"), icon: "image", run: () => Router.open("gallery") })
+        e.push({ label: qsTr("Settings"), hint: qsTr("Screen"), icon: "gear", run: () => Router.go("settings") })
         for (let i = 0; i < Instances.count; i++) {
             const inst = Instances.get(i)
             e.push({ label: qsTr("Play %1").arg(inst.name), hint: qsTr("Instance"), icon: "play", run: () => Launcher.launch(inst.instanceId) })
             e.push({ label: qsTr("Open %1").arg(inst.name), hint: qsTr("Instance"), icon: "grid", run: () => Router.openInstance(inst.instanceId) })
             e.push({ label: qsTr("Mods of %1").arg(inst.name), hint: qsTr("Instance"), icon: "cube", run: () => Router.openInstance(inst.instanceId, "mods") })
         }
-        e.push({ label: qsTr("Create instance"), hint: qsTr("Action"), icon: "plus", run: () => Router.open("create") })
-        e.push({ label: qsTr("Accounts"), hint: qsTr("Action"), icon: "user", run: () => Router.openAccounts() })
-        e.push({ label: qsTr("Home"), hint: qsTr("Screen"), icon: "home", run: () => Router.go("home") })
-        e.push({ label: qsTr("Instances"), hint: qsTr("Screen"), icon: "grid", run: () => Router.go("instances") })
-        e.push({ label: qsTr("Browse mods"), hint: qsTr("Screen"), icon: "compass", run: () => Router.go("browse") })
-        e.push({ label: qsTr("Appearance"), hint: qsTr("Screen"), icon: "palette", run: () => Router.go("appearance") })
-        e.push({ label: qsTr("Settings"), hint: qsTr("Screen"), icon: "gear", run: () => Router.go("settings") })
         for (const t of Theme.themes)
             e.push({ label: qsTr("Theme: %1").arg(t.name), hint: qsTr("Appearance"), icon: "palette", run: () => Theme.apply(t.id) })
         return e
@@ -57,36 +60,53 @@ Popup {
             Keys.onEnterPressed: pal.runAt(list.currentIndex)
             onTextChanged: list.currentIndex = 0
         }
-        ListView {
-            id: list
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            model: pal.results
-            boundsBehavior: Flickable.StopAtBounds
-            highlightMoveDuration: 0
-            ScrollBar.vertical: ScrollBar {}
-            delegate: AbstractButton {
-                id: rowBtn
-                width: ListView.view.width - Style.px(8)
-                height: Style.px(42)
-                hoverEnabled: true
-                onClicked: pal.runAt(index)
-                onHoveredChanged: if (hovered) list.currentIndex = index
-                background: Rectangle {
-                    radius: Style.radius - 2
-                    color: index === list.currentIndex ? Style.alpha(Style.accent, 0.18) : "transparent"
+            ListView {
+                id: list
+                anchors.fill: parent
+                clip: true
+                model: pal.results
+                boundsBehavior: Flickable.StopAtBounds
+                highlightMoveDuration: 0
+                ScrollBar.vertical: ScrollBar {}
+                delegate: AbstractButton {
+                    id: rowBtn
+                    width: ListView.view.width - Style.px(8)
+                    height: Style.px(42)
+                    hoverEnabled: true
+                    onClicked: pal.runAt(index)
+                    onHoveredChanged: if (hovered) list.currentIndex = index
+                    background: Rectangle {
+                        radius: Style.radius - 2
+                        color: index === list.currentIndex ? Style.alpha(Style.accent, 0.18) : "transparent"
+                    }
+                    contentItem: RowLayout {
+                        anchors { fill: parent; leftMargin: Style.px(12); rightMargin: Style.px(12) }
+                        spacing: Style.px(12)
+                        Icon { name: modelData.icon; size: Style.px(18); color: index === list.currentIndex ? Style.accent : Style.textMuted }
+                        Txt { text: modelData.label; Layout.fillWidth: true }
+                        Txt { text: modelData.hint; muted: true; font.pixelSize: Style.fontSmall }
+                    }
                 }
-                contentItem: RowLayout {
-                    anchors { fill: parent; leftMargin: Style.px(12); rightMargin: Style.px(12) }
-                    spacing: Style.px(12)
-                    Icon { name: modelData.icon; size: Style.px(18); color: index === list.currentIndex ? Style.accent : Style.textMuted }
-                    Txt { text: modelData.label; Layout.fillWidth: true }
-                    Txt { text: modelData.hint; muted: true; font.pixelSize: Style.fontSmall }
-                }
+                Txt { anchors.centerIn: parent; visible: list.count === 0; text: qsTr("Nothing found"); muted: true }
             }
-            Txt { anchors.centerIn: parent; visible: list.count === 0; text: qsTr("Nothing found"); muted: true }
         }
-        Txt { text: qsTr("↑↓ to move, Enter to run, Esc to close"); muted: true; font.pixelSize: Style.fontSmall }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: hintTxt.implicitHeight + Style.px(8)
+            color: Style.surface
+            z: 5
+            Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Style.alpha(Style.line, 0.5) }
+            Txt {
+                id: hintTxt
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter; leftMargin: Style.px(4); verticalCenterOffset: Style.px(2) }
+                text: qsTr("↑↓ to move, Enter to run, Esc to close")
+                muted: true
+                font.pixelSize: Style.fontSmall
+            }
+        }
     }
 }

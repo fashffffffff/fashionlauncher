@@ -32,4 +32,14 @@ Item {
             }
         }
     }
+    Connections {
+        target: typeof Sharing !== "undefined" && !!Sharing ? Sharing : null
+        ignoreUnknownSignals: true
+        function onApplied(instanceId) {
+            if (!Router.pendingJoinInvite.length) return
+            Friends.setJoinInstance(Router.pendingJoinInvite, instanceId)
+            Router.pendingJoinInvite = ""
+            Router.toast(qsTr("The pack is ready. Press Connect when the world is open."), false)
+        }
+    }
 }

@@ -58,7 +58,6 @@ Item {
                 plain: true
                 iconName: "arrow-left"
                 tip: qsTr("Back")
-                enabled: !Creator.busy
                 onClicked: Router.back()
             }
             Text {
@@ -246,7 +245,6 @@ Item {
 
     CreateIconPicker {
         id: iconPicker
-        anchors.centerIn: Overlay.overlay
         currentKey: page.iconKey
         autoLabel: page.current.autoIconLabel
         onChosen: key => page.iconChoice = key.length ? key : undefined

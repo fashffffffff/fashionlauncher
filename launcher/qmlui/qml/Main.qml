@@ -30,12 +30,18 @@ ApplicationWindow {
         else if (name.startsWith("version:")) Router.open("version", { instanceId: name.slice(8) })
         else if (name.startsWith("upgrade:")) { const u = name.split(":"); Router.open("upgrade", { instanceId: u[1], planMc: u[2] || "", autoApply: u[3] === "apply" }) }
         else if (name.startsWith("find:")) { const f = name.split(":"); Router.open("browse", { instanceId: f[1], kind: f[2] || "mods", fromInstance: true }) }
+        else if (name.startsWith("import:")) Router.open("create", { source: "import", url: name.slice(7) })
         else if (name.startsWith("receive:")) Router.open("receive", { file: name.slice(8) })
         else if (name.startsWith("share:")) {
             Router.openInstance(name.slice(6))
             Qt.createComponent("ShareDialog.qml").createObject(win, { instanceId: name.slice(6), destroyOnClose: true }).open()
         }
-        else if (name.startsWith("instance:")) { const p = name.split(":"); Router.openInstance(p[1], p[2]) }
+        else if (name.startsWith("instance:")) {
+            const p = name.split(":")
+            const tabs = (p[2] || "").split(">").filter(Boolean)
+            Router.openInstance(p[1], tabs[0])
+            if (tabs.length > 1) tabStepper.startSequence(p[1], tabs.slice(1))
+        }
         // Copy game settings: gameopts:<source>[:<target or *>]
         else if (name.startsWith("gameopts:")) { const g = name.split(":"); Router.copyGameOptions({ source: g[1], target: g[2] || "" }) }
         else if (name.startsWith("home:")) { Router.selectedId = name.slice(5); Router.go("home") }
@@ -58,15 +64,40 @@ ApplicationWindow {
 
     Connections {
         target: Router
+        property var sectionHistory: []
         function onGoRequested(page) {
+            if (Router.section === page && stack.depth === 1 && stack.currentItem) return
+            sectionHistory = []
             Router.section = page
             stack.replace(null, win.pageFiles[page], { params: {} })
         }
-        function onOpenRequested(page, params) { stack.push(win.pageFiles[page], { params: params }) }
-        function onBackRequested() { if (stack.depth > 1) stack.pop() }
+        function onOpenRequested(page, params) {
+            const sections = ["home", "instances", "browse", "appearance", "settings", "friends", "skins", "gallery"]
+            if (page === "create" && stack.currentItem && stack.currentItem.toString().indexOf("PageCreate") >= 0) {
+                stack.replace(win.pageFiles[page], { params: params })
+                return
+            }
+            if (page === "instance" && stack.currentItem && stack.currentItem.toString().indexOf("PageInstance") >= 0
+                    && stack.currentItem.instanceId === params.instanceId) {
+                stack.currentItem.tab = params.tab || "overview"
+                return
+            }
+            sectionHistory = sectionHistory.concat([Router.section])
+            if (sections.indexOf(page) >= 0) Router.section = page
+            stack.push(win.pageFiles[page], { params: params })
+        }
+        function onBackRequested() {
+            if (stack.depth > 1) {
+                if (sectionHistory.length > 0) {
+                    Router.section = sectionHistory[sectionHistory.length - 1]
+                    sectionHistory = sectionHistory.slice(0, -1)
+                }
+                stack.pop()
+            }
+        }
         function onToastRequested(message, isError) { toastBox.show(message, isError) }
         function onToastActionRequested(message, actionText, action) { toastBox.show(message, false, actionText, action) }
-        function onAccountsRequested() { accounts.open() }
+        function onAccountsRequested(mode) { accounts.openWithMode(mode) }
     }
     Connections {
         target: Launcher
@@ -77,6 +108,32 @@ ApplicationWindow {
         target: Accounts
         function onSignedIn(name) { Router.toast(qsTr("Signed in as %1").arg(name), false) }
     }
+    Connections {
+        target: Gallery
+        function onInstallFinished(id, ok, kind, value, message) {
+            const item = Gallery.items.find(i => i.id === id)
+            const name = item ? item.name : id
+            if (!ok) {
+                Sounds.play("error")
+                Router.toast(message, true)
+                return
+            }
+            if (kind === "theme") {
+                Theme.reloadThemes()
+            } else {
+                const file = Backgrounds.importFile(value)
+                if (!file.length) {
+                    Sounds.play("error")
+                    Router.toast(qsTr("Couldn't add “%1” to your backgrounds.").arg(name), true)
+                    return
+                }
+                Gallery.markInstalled(id, file)
+            }
+            Sounds.play("success")
+            Router.toast(kind === "theme" ? qsTr("“%1” installed. Press Apply to use it.").arg(name)
+                                          : qsTr("“%1” added to your backgrounds.").arg(name), false)
+        }
+    }
 
     // New players get the balanced Java preset once; anyone who already set arguments keeps them.
     Component.onCompleted: {
@@ -86,12 +143,21 @@ ApplicationWindow {
         }
     }
 
-    Shortcut { sequences: [StandardKey.Back, "Esc"]; enabled: stack.depth > 1; onActivated: Router.back() }
-    Shortcut { sequences: [StandardKey.Find]; onActivated: Router.go("instances") }
+    Shortcut {
+        sequences: [StandardKey.Back, "Esc"]
+        enabled: stack.depth > 1 && Launcher.onboardingDone && !accounts.opened && !cmdPalette.opened
+                 && !(win.activeFocusItem && typeof win.activeFocusItem.selectedText === "string")
+        onActivated: {
+            if (win.Overlay.overlay && Array.from(win.Overlay.overlay.children).some(c => c.visible && c.opacity > 0))
+                return
+            Router.back()
+        }
+    }
 
     Backdrop {
         id: backdrop
         anchors.fill: parent
+        paused: stack.depth > 1
         readonly property var cur: { Instances.count; const i = Instances.indexOf(Router.selectedId); return i >= 0 ? Instances.get(i) : null }
         screenshot: cur ? cur.backdrop : ""
         seed: cur ? cur.instanceId : "empty"
@@ -112,6 +178,7 @@ ApplicationWindow {
     DropArea {
         id: drop
         anchors.fill: parent
+        enabled: Launcher.onboardingDone
         keys: ["text/uri-list"]
         onEntered: (d) => d.accepted = d.urls.length === 1 && /\.(zip|mrpack)$/i.test(String(d.urls[0]))
         onDropped: (d) => { if (d.urls.length) Router.open("create", { source: "import", url: String(d.urls[0]) }) }
@@ -177,8 +244,9 @@ ApplicationWindow {
     AccountsPanel { id: accounts }
     CommandPalette { id: cmdPalette }
     ToolsLaunchCheck {}   // pre-launch checks dialog + Tools notices
-    Shortcut { sequences: ["Ctrl+K"]; onActivated: cmdPalette.opened ? cmdPalette.close() : cmdPalette.open() }
-    Connections { target: Router; function onPaletteRequested() { cmdPalette.open() } }
+    FriendsNotices {}
+    Shortcut { sequences: ["Ctrl+K"]; enabled: Launcher.onboardingDone; onActivated: cmdPalette.opened ? cmdPalette.close() : cmdPalette.open() }
+    Connections { target: Router; function onPaletteRequested() { if (Launcher.onboardingDone) cmdPalette.open() } }
 
     // Installs, mod downloads and updates stay visible on every page.
     TaskIndicator {
@@ -187,10 +255,25 @@ ApplicationWindow {
         onFinished: (message, error) => toastBox.show(message, error)
     }
 
-    Onboarding { id: onboarding; anchors.fill: parent }
+    Onboarding { id: onboarding; anchors.fill: parent; z: 80 }
 
     // Dialogs and launch questions (copy, export, delete, icon, account, player name, progress)
     DialogHost { window: win }
+
+    Timer {
+        id: tabStepper
+        property string instanceId: ""
+        property var queue: []
+        interval: 180
+        repeat: true
+        function startSequence(id, tabs) { instanceId = id; queue = tabs; restart() }
+        onTriggered: {
+            if (!queue.length) { stop(); return }
+            Router.openInstance(instanceId, queue[0])
+            queue = queue.slice(1)
+            if (!queue.length) stop()
+        }
+    }
 
     // Toasts
     Rectangle {
@@ -202,7 +285,11 @@ ApplicationWindow {
             toastAction.text = actionText || ""; toastBox.action = action || null
             opacity = 1; hideTimer.restart()
         }
-        anchors { right: parent.right; bottom: parent.bottom; margins: Style.px(28) }
+        anchors {
+            right: parent.right; bottom: parent.bottom
+            rightMargin: Style.px(28)
+            bottomMargin: Style.px(28) + (Tasks.busy ? Style.px(58) : 0)
+        }
         width: Math.min(Style.px(460), toastRow.implicitWidth + Style.px(32))
         height: Math.max(toastText.implicitHeight, toastAction.visible ? toastAction.implicitHeight : 0) + Style.px(24)
         radius: Style.radius

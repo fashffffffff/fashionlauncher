@@ -310,7 +310,7 @@ ModalCard {
                                 // the mod isn't on Modrinth under this exact id: let the user search
                                 visible: card.f.fix === "install" && card.st.state === "failed"
                                 text: qsTr("Search in mods")
-                                onClicked: { Tools.requestFind(dlg.instanceId, card.f.dependency); dlg.close(); Router.openInstance(dlg.instanceId, "mods") }
+                                onClicked: { Tools.requestFind(dlg.instanceId, card.f.dependency); dlg.close(); Router.open("browse", { instanceId: dlg.instanceId, kind: "mods", fromInstance: true }) }
                             }
                         }
                     }

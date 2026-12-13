@@ -22,6 +22,7 @@ Popup {
     width: Math.min(Style.px(620), parent ? parent.width - Style.px(60) : Style.px(620))
     height: Math.min(Style.px(720), parent ? parent.height - Style.px(60) : Style.px(720))
     modal: true
+    focus: true
     padding: Style.px(24)
     background: Rectangle { radius: Style.radius + Style.px(4); color: Style.surface; border.width: 1; border.color: Style.line }
     Overlay.modal: Rectangle { color: Style.alpha(Style.scrim, 0.6) }

@@ -8,7 +8,8 @@ AbstractButton {
     property var item: ({})
     readonly property string installedAs: Gallery.installed[item.id] || ""
     readonly property bool inUse: installedAs.length > 0 && (item.type === "theme" ? Theme.themeId === installedAs
-                                                                                 : Style.bgCfg.image === installedAs)
+                                                               : item.video ? (Style.bgCfg.mode === "video" && Style.bgCfg.video === installedAs)
+                                                                            : Style.bgCfg.image === installedAs)
     readonly property bool busy: Gallery.busyId === item.id
     signal install()
 
@@ -96,7 +97,10 @@ AbstractButton {
                     font.pixelSize: Style.fontSmall
                     text: {
                         const by = card.item.author ? qsTr("by %1").arg(card.item.author) : ""
-                        const dl = card.item.downloads >= 0 ? (card.item.downloads === 1 ? qsTr("1 download") : qsTr("%n downloads", "", card.item.downloads)) : ""
+                        const n = card.item.downloads
+                        const dl = n >= 1000 ? qsTr("%1K downloads").arg((n / 1000).toFixed(1).replace(/\.0$/, ""))
+                                 : n === 1 ? qsTr("1 download")
+                                 : n >= 0 ? qsTr("%n downloads", "", n) : ""
                         return [by, dl].filter(s => s).join(" · ")
                     }
                 }

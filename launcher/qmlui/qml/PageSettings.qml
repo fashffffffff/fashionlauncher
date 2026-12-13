@@ -15,10 +15,10 @@ Item {
         { id: "game", icon: "play", label: qsTr("Game") },
         { id: "network", icon: "globe", label: qsTr("Network") },
         { id: "storage", icon: "folder", label: qsTr("Storage") },
-        { id: "assistants", icon: "terminal", label: qsTr("AI assistants") },
         { id: "advanced", icon: "sliders", label: qsTr("Advanced") }
     ]
-    readonly property var current: sections.find(s => s.id === section) || sections[0]
+    readonly property string normalizedSection: section === "assistants" ? "advanced" : section
+    readonly property var current: sections.find(s => s.id === normalizedSection) || sections[0]
 
     function val(key) { Settings.revision; return Settings.get(key) }
 
@@ -96,7 +96,7 @@ Item {
 
             Loader {
                 width: Math.min(scroll.availableWidth, Style.px(760))
-                sourceComponent: ({ launcher: launcherPane, java: javaPane, game: gamePane, network: networkPane, storage: storagePane, assistants: assistantsPane, advanced: advancedPane })[page.current.id]
+                sourceComponent: ({ launcher: launcherPane, java: javaPane, game: gamePane, network: networkPane, storage: storagePane, advanced: advancedPane })[page.current.id]
             }
         }
     }
@@ -128,7 +128,7 @@ Item {
                 title: qsTr("Instances folder")
                 description: qsTr("Where your instances (game installs) are stored. Instances already in the old folder stay there.")
                 readonly property string dir: page.val("InstanceDir") || ""
-                property string problem: Settings.instanceDirProblem(dir)
+                readonly property string problem: { Settings.revision; return Settings.instanceDirProblem(dir) }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Style.px(8)
@@ -136,7 +136,7 @@ Item {
                         id: dirField
                         Layout.fillWidth: true
                         text: folders.dir
-                        font.family: "Menlo"
+                        font.family: Style.mono
                         font.pixelSize: Style.fontSmall
                         Accessible.name: qsTr("Instances folder")
                         onEditingFinished: if (text.length && text !== folders.dir) Settings.set("InstanceDir", text)
@@ -205,7 +205,7 @@ Item {
                     fieldWidth: Style.px(120)
                     value: String(logSec.val("ConsoleMaxLines"))
                     validator: IntValidator { bottom: 10000; top: 1000000 }
-                    onCommitted: (v) => logSec.put("ConsoleMaxLines", parseInt(v))
+                    onCommitted: (v) => { const n = parseInt(v); if (!isNaN(n)) logSec.put("ConsoleMaxLines", n) }
                 }
                 SettingsSwitch {
                     label: qsTr("Stop logging at the limit")
@@ -230,15 +230,6 @@ Item {
         ColumnLayout {
             spacing: Style.px(16)
             SettingsAdvanced {}
-            Item { implicitHeight: Style.px(16) }
-        }
-    }
-
-    // ---- AI assistants ----
-    Component {
-        id: assistantsPane
-        ColumnLayout {
-            spacing: Style.px(16)
             SettingsAssistants {}
             Item { implicitHeight: Style.px(16) }
         }
@@ -290,7 +281,7 @@ Item {
                         fieldWidth: Style.px(120)
                         value: String(proxy.val("ProxyPort"))
                         validator: IntValidator { bottom: 0; top: 65535 }
-                        onCommitted: (v) => proxy.put("ProxyPort", parseInt(v))
+                        onCommitted: (v) => { const n = parseInt(v); if (!isNaN(n)) proxy.put("ProxyPort", n) }
                     }
                     SettingsField {
                         label: qsTr("User name")

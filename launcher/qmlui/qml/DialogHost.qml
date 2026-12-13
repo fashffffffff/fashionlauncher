@@ -53,8 +53,9 @@ Item {
                       buttons: [qsTr("Delete"), qsTr("Cancel")], tone: "danger" }, (i) => {
             if (i !== 0) return
             const name = instanceName(id)
-            const trashed = InstanceActions.remove(id)
-            Router.toast(trashed ? qsTr("“%1” was moved to the Trash.").arg(name) : qsTr("“%1” was deleted.").arg(name), false)
+            const outcome = InstanceActions.remove(id)
+            if (outcome)
+                Router.toast(outcome === "trashed" ? qsTr("“%1” was moved to the Trash.").arg(name) : qsTr("“%1” was deleted.").arg(name), false)
         })
     }
 

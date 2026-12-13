@@ -6,6 +6,7 @@ import QtQuick.Layouts
 Rectangle {
     id: bar
     readonly property bool compact: Style.navCompact
+    property int instancesRev: 0
     width: compact ? Style.px(76) : Style.px(236)
     radius: Style.radius + Style.px(4)
     color: Style.panel(0)
@@ -17,6 +18,7 @@ Rectangle {
         { id: "home", icon: "home", label: qsTr("Home") },
         { id: "instances", icon: "grid", label: qsTr("Instances") },
         { id: "browse", icon: "compass", label: qsTr("Browse mods") },
+        { id: "skins", icon: "skins", label: qsTr("Skins") },
         { id: "friends", icon: "user", label: qsTr("Friends") },
         { id: "appearance", icon: "palette", label: qsTr("Appearance") },
         { id: "settings", icon: "gear", label: qsTr("Settings") }
@@ -142,6 +144,13 @@ Rectangle {
         }
 
         // Recently played: one click opens, the small button plays
+        Connections {
+            target: Instances
+            function onCountChanged() { bar.instancesRev++ }
+            function onDataChanged() { bar.instancesRev++ }
+            function onModelReset() { bar.instancesRev++ }
+            function onLayoutChanged() { bar.instancesRev++ }
+        }
         Txt {
             visible: Instances.count > 0 && Instances.filter === ""
             Layout.topMargin: Style.px(18)
@@ -152,17 +161,18 @@ Rectangle {
             font.pixelSize: Style.fontSmall
         }
         Repeater {
-            model: Instances.filter === "" ? Instances : null
+            model: Instances.filter === "" ? Math.min(3, Instances.count) : 0
             delegate: AbstractButton {
                 id: recent
-                visible: index < 3
+                readonly property var inst: { bar.instancesRev; return Instances.get(index) }
+                visible: !!inst
                 Layout.fillWidth: true
                 implicitHeight: Style.px(40)
                 hoverEnabled: true
-                Accessible.name: model.name
+                Accessible.name: inst ? inst.name : ""
                 ToolTip.visible: bar.compact && hovered
-                ToolTip.text: model.name
-                onClicked: Router.openInstance(model.instanceId)
+                ToolTip.text: inst ? inst.name : ""
+                onClicked: if (inst) Router.openInstance(inst.instanceId)
                 background: Rectangle {
                     radius: Style.radius
                     color: recent.hovered ? Style.alpha(Style.text, 0.07) : "transparent"
@@ -172,20 +182,20 @@ Rectangle {
                     spacing: Style.px(10)
                     Item { visible: bar.compact; Layout.fillWidth: true }
                     Image {
-                        source: model.icon
+                        source: recent.inst ? recent.inst.icon : ""
                         Layout.preferredWidth: Style.px(24); Layout.preferredHeight: Style.px(24)
                         sourceSize: Qt.size(48, 48)
                         smooth: false
                     }
-                    Txt { visible: !bar.compact; text: model.name; Layout.fillWidth: true }
+                    Txt { visible: !bar.compact; text: recent.inst ? recent.inst.name : ""; Layout.fillWidth: true }
                     AbstractButton {
                         id: rp
-                        visible: !bar.compact && (recent.hovered || st !== undefined)
-                        readonly property var st: Launcher.launches[model.instanceId]
+                        visible: !bar.compact && !!recent.inst && (recent.hovered || st !== undefined)
+                        readonly property var st: recent.inst ? Launcher.launches[recent.inst.instanceId] : undefined
                         Layout.preferredWidth: Style.px(28); Layout.preferredHeight: Style.px(28)
                         hoverEnabled: true
                         Accessible.name: st ? qsTr("Stop") : qsTr("Play")
-                        onClicked: { Sounds.play(st ? "click" : "launch"); st ? Launcher.kill(model.instanceId) : Launcher.launch(model.instanceId) }
+                        onClicked: if (recent.inst) { Sounds.play(st ? "click" : "launch"); st ? Launcher.kill(recent.inst.instanceId) : Launcher.launch(recent.inst.instanceId) }
                         background: Rectangle { radius: width / 2; color: rp.st ? Style.success : Style.accent }
                         contentItem: Item { Icon { anchors.centerIn: parent; name: rp.st ? "stop" : "play"; size: Style.px(12); color: Style.onAccent } }
                     }
@@ -229,14 +239,26 @@ Rectangle {
                 anchors { fill: parent; leftMargin: bar.compact ? 0 : Style.px(10); rightMargin: Style.px(10) }
                 spacing: Style.px(10)
                 Item { visible: bar.compact; Layout.fillWidth: true }
-                Image {
-                    visible: !!Accounts.current.face
-                    source: Accounts.current.face || ""
+                Rectangle {
                     Layout.preferredWidth: Style.px(30); Layout.preferredHeight: Style.px(30)
-                    sourceSize: Qt.size(60, 60)
-                    smooth: false
+                    radius: Style.px(6)
+                    color: Style.alpha(Style.text, 0.08)
+                    Image {
+                        id: avatarFace
+                        anchors.fill: parent
+                        visible: !!(Accounts.current.face) && status === Image.Ready
+                        source: Accounts.current.face || ""
+                        sourceSize: Qt.size(60, 60)
+                        smooth: false
+                    }
+                    Icon {
+                        anchors.centerIn: parent
+                        visible: !avatarFace.visible
+                        name: "user"
+                        size: Style.px(18)
+                        color: Style.textMuted
+                    }
                 }
-                Icon { visible: !Accounts.current.face; name: "user"; size: Style.px(22) }
                 ColumnLayout {
                     visible: !bar.compact
                     Layout.fillWidth: true

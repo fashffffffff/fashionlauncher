@@ -41,7 +41,7 @@ Rectangle {
                 anchors { fill: parent; margins: Style.px(10) }
                 text: Friends.me.code || (Friends.available ? qsTr("Getting your code…") : "")
                 color: Style.text
-                font.family: "Menlo"
+                font.family: Style.mono
                 font.pixelSize: Style.fontBody
                 wrapMode: Text.WrapAnywhere
                 verticalAlignment: Text.AlignVCenter
@@ -88,7 +88,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: Style.px(80)
                 iconName: "user"
-                placeholderText: qsTr("Paste a friend code or invite link")
+                placeholderText: qsTr("Paste friend code or link")
                 onAccepted: card.addFromField()
             }
             PrimaryButton {

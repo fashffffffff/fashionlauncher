@@ -4,6 +4,7 @@ import QtQuick.Controls
 MenuItem {
     id: item
     property string iconName
+    property real iconRotation: 0
     property bool danger: false
     implicitHeight: Style.px(36)
     leftPadding: Style.px(10)
@@ -11,6 +12,7 @@ MenuItem {
         spacing: Style.px(10)
         Icon {
             name: item.iconName
+            rotation: item.iconRotation
             size: Style.px(16)
             color: item.danger ? Style.danger : Style.textMuted
             anchors.verticalCenter: parent.verticalCenter

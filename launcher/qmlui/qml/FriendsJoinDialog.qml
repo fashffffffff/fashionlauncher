@@ -9,7 +9,6 @@ Popup {
     property string choice: ""              // "use:<id>" | "new" | "own"
     property string ownId: ""
     property var matches: []
-    property string pendingInvite: ""       // waiting for Sharing.applied
 
     readonly property bool sharing: typeof Sharing !== "undefined" && !!Sharing && typeof Sharing.applyManifest === "function"
     readonly property bool hasPack: sharing && !!invite.manifest && !!invite.manifest.mods
@@ -41,11 +40,11 @@ Popup {
             const m = matches.find(x => x.instanceId === id)
             Friends.setJoinInstance(inv.id, id)
             if (hasPack && m && m.missing > 0) {
-                pendingInvite = inv.id
+                Router.pendingJoinInvite = inv.id
                 Sharing.applyManifest(inv.manifest, { targetInstanceId: id, includeClient: false, exclude: [] })
             }
         } else if (choice === "new") {
-            pendingInvite = inv.id
+            Router.pendingJoinInvite = inv.id
             Sharing.applyManifest(inv.manifest, { includeClient: packOpts.includeClient, exclude: packOpts.exclude,
                                                   name: qsTr("%1 (with %2)").arg(inv.instance).arg(inv.name) })
             Router.toast(qsTr("Installing the pack… You can connect once it's ready."), false)
@@ -53,17 +52,6 @@ Popup {
             Friends.setJoinInstance(inv.id, ownId)
         }
         close()
-    }
-
-    Connections {
-        target: dlg.sharing ? Sharing : null
-        ignoreUnknownSignals: true
-        function onApplied(instanceId) {
-            if (!dlg.pendingInvite.length) return
-            Friends.setJoinInstance(dlg.pendingInvite, instanceId)
-            dlg.pendingInvite = ""
-            Router.toast(qsTr("The pack is ready. Press Connect when the world is open."), false)
-        }
     }
 
     parent: Overlay.overlay
@@ -74,7 +62,7 @@ Popup {
     modal: true
     focus: true
     background: Rectangle { radius: Style.radius; color: Style.surface; border.width: 1; border.color: Style.line }
-    Overlay.modal: Rectangle { color: Style.scrim }
+    Overlay.modal: Rectangle { color: Style.alpha(Style.scrim, 0.6) }
 
     component Choice: AbstractButton {
         id: ch

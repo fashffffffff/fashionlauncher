@@ -53,6 +53,7 @@ Item {
                 required property int maxPlayers
                 required property int latency
                 required property string motd
+                required property string motdPlain
                 required property string version
                 required property string error
                 width: list.width - Style.px(8)
@@ -78,9 +79,9 @@ Item {
                         Txt {
                             Layout.fillWidth: true
                             visible: text.length > 0
-                            text: row.status === "online" ? row.motd : row.status === "offline" ? row.error : ""
-                            textFormat: row.status === "online" ? Text.StyledText : Text.PlainText
-                            muted: row.status !== "online"
+                            text: row.status === "online" ? (Style.dark ? row.motd : row.motdPlain) : row.status === "offline" ? row.error : ""
+                            textFormat: row.status === "online" && Style.dark ? Text.StyledText : Text.PlainText
+                            muted: row.status !== "online" || !Style.dark
                             maximumLineCount: 1
                         }
                         ServerStatus {
@@ -105,8 +106,8 @@ Item {
                             ThemedMenuItem { text: qsTr("Edit"); iconName: "pencil"; onTriggered: editor.openFor(row.index, row.name, row.address) }
                             ThemedMenuItem { text: qsTr("Check again"); iconName: "refresh"; onTriggered: servers.ping(row.index) }
                             ThemedMenuItem { text: qsTr("Copy address"); iconName: "copy"; onTriggered: { clip.text = row.address; clip.selectAll(); clip.copy(); Router.toast(qsTr("Address copied")) } }
-                            ThemedMenuItem { text: qsTr("Move up"); iconName: "arrow-left"; enabled: row.index > 0; onTriggered: servers.move(row.index, row.index - 1) }
-                            ThemedMenuItem { text: qsTr("Move down"); iconName: "chevron-right"; enabled: row.index < servers.count - 1; onTriggered: servers.move(row.index, row.index + 1) }
+                            ThemedMenuItem { text: qsTr("Move up"); iconName: "chevron-right"; iconRotation: -90; enabled: row.index > 0; onTriggered: servers.move(row.index, row.index - 1) }
+                            ThemedMenuItem { text: qsTr("Move down"); iconName: "chevron-right"; iconRotation: 90; enabled: row.index < servers.count - 1; onTriggered: servers.move(row.index, row.index + 1) }
                             ThemedMenuItem { text: qsTr("Remove"); iconName: "trash"; danger: true; onTriggered: confirm.ask(row.index, row.name) }
                         }
                     }
@@ -147,6 +148,7 @@ Item {
         anchors.centerIn: parent
         width: Style.px(440)
         modal: true
+        focus: true
         padding: Style.px(22)
         background: Rectangle { radius: Style.radius; color: Style.surface; border.width: 1; border.color: Style.line }
         Overlay.modal: Rectangle { color: Style.alpha(Style.scrim, 0.6) }
@@ -195,6 +197,7 @@ Item {
         anchors.centerIn: parent
         width: Style.px(420)
         modal: true
+        focus: true
         padding: Style.px(22)
         background: Rectangle { radius: Style.radius; color: Style.surface; border.width: 1; border.color: Style.line }
         Overlay.modal: Rectangle { color: Style.alpha(Style.scrim, 0.6) }

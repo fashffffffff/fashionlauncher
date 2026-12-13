@@ -257,7 +257,7 @@ Item {
                     onClicked: page.mode = "existing"
                     title: page.target ? qsTr("Add to “%1”").arg(page.target.name) : qsTr("Add to one of your instances")
                     description: !page.target ? ""
-                        : page.missingCount === 0 && page.packCount === 0 ? qsTr("You already have a similar instance with all of these mods.")
+                        : page.missingCount === 0 ? qsTr("You already have a similar instance with all of these mods.")
                         : qsTr("You already have a similar instance — use it and add %n missing mod(s). Your own mods stay.", "", page.missingCount)
                     SettingsDropdown {
                         visible: page.sameMatches.length > 1

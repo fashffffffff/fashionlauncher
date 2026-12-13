@@ -10,6 +10,12 @@ Drawer {
     height: parent.height
     modal: true
     property string mode: "list"     // list | microsoft | offline
+    function openWithMode(m) {
+        mode = m || "list"
+        if (mode === "microsoft") Accounts.startMicrosoftSignIn()
+        open()
+        if (mode === "offline") Qt.callLater(() => offlineName.forceActiveFocus())
+    }
     onClosed: { if (Accounts.signingIn) Accounts.cancelSignIn(); mode = "list"; offlineError.text = "" }
 
     background: Rectangle {
@@ -86,11 +92,25 @@ Drawer {
                     contentItem: RowLayout {
                         anchors { fill: parent; leftMargin: Style.px(12); rightMargin: Style.px(6) }
                         spacing: Style.px(12)
-                        Image {
-                            source: model.face
+                        Rectangle {
                             Layout.preferredWidth: Style.px(36); Layout.preferredHeight: Style.px(36)
-                            sourceSize: Qt.size(72, 72)
-                            smooth: false
+                            radius: Style.px(6)
+                            color: Style.alpha(Style.text, 0.08)
+                            Image {
+                                id: acctFace
+                                anchors.fill: parent
+                                visible: !!model.face && status === Image.Ready
+                                source: model.face || ""
+                                sourceSize: Qt.size(72, 72)
+                                smooth: false
+                            }
+                            Icon {
+                                anchors.centerIn: parent
+                                visible: !acctFace.visible
+                                name: "user"
+                                size: Style.px(18)
+                                color: Style.textMuted
+                            }
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -114,7 +134,17 @@ Drawer {
                         QuietButton {
                             plain: true
                             iconName: "trash"; tip: qsTr("Remove account")
-                            onClicked: Accounts.remove(model.accountId)
+                            onClicked: {
+                                const accountId = model.accountId
+                                confirmAccountRemove.ask(
+                                    { title: qsTr("Remove “%1”?").arg(model.name),
+                                      text: model.kind === "msa"
+                                          ? qsTr("Removes this Microsoft account from the launcher. You can sign in again any time.")
+                                          : qsTr("Removes this offline profile from the launcher."),
+                                      buttons: [qsTr("Remove"), qsTr("Cancel")], tone: "danger" },
+                                    i => { if (i === 0) Accounts.remove(accountId) }
+                                )
+                            }
                         }
                     }
                 }
@@ -230,4 +260,5 @@ Drawer {
 
         Item { Layout.fillHeight: true; visible: drawer.mode !== "list" }
     }
+    ConfirmDialog { id: confirmAccountRemove }
 }

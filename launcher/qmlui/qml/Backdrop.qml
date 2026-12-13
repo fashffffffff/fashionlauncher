@@ -10,6 +10,7 @@ Item {
     id: root
     property string screenshot
     property string seed: "world"
+    property bool paused: false
 
     readonly property var cfg: Style.bgCfg
     readonly property var instanceBg: Backgrounds.overrides[seed] || null
@@ -50,11 +51,11 @@ Item {
     }
     // Unloaded (decoder freed) while nobody can see it; paused on pages where it sits under a dark veil.
     readonly property bool videoLoaded: videoUrl !== "" && windowShown && !gameRunning
-    readonly property bool videoPaused: Router.section !== "home" && Router.section !== "appearance"
+    readonly property bool videoPaused: root.paused || (Router.section !== "home" && Router.section !== "appearance")
     readonly property bool videoShowing: videoLoaded && video.item !== null && video.item.showing && !video.item.failed
 
     // Moving backgrounds (panorama, shader) only move where they can be seen clearly.
-    readonly property bool animate: windowShown && !gameRunning && !videoPaused
+    readonly property bool animate: windowShown && !gameRunning && !root.paused && !videoPaused
     readonly property real speed: cfg.speed !== undefined ? Number(cfg.speed) : 1
 
     // Panorama: six cube faces found by Backgrounds for the selected instance (or the user's own).
@@ -104,9 +105,9 @@ Item {
         transformOrigin: Item.TopLeft
         visible: root.imageSource !== "" || root.videoShowing || imgA.source != "" || imgB.source != ""
                  || root.mode === "shader" || root.mode === "panorama"
-        // Moving backgrounds without blur skip the window-sized effect layer: re-rendering it every frame
-        // is the most expensive part of an animated background.
-        layer.enabled: root.blurOn || (root.mode !== "shader" && root.mode !== "panorama")
+        // Moving backgrounds or zero-blur skip the window-sized effect layer; offscreen QPA also skips MultiEffect
+        // so software renders keep the background picture visible.
+        layer.enabled: root.blurOn && Qt.platform.pluginName !== "offscreen"
         layer.smooth: true
         layer.effect: MultiEffect {
             blurEnabled: root.blurOn
@@ -173,6 +174,11 @@ Item {
         }
     }
     onImageSourceChanged: {
+        if (imgA.source == "" && imgB.source == "") {
+            photo.flip = false
+            imgA.source = imageSource
+            return
+        }
         if (photo.flip) { imgA.source = imageSource } else { imgB.source = imageSource }
         photo.flip = !photo.flip
         releaseHidden.restart()

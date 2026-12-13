@@ -36,7 +36,7 @@ Rectangle {
                 sourceSize: Qt.size(80, 80)
                 fillMode: Image.PreserveAspectFit
                 smooth: false
-                cache: false
+                cache: true
                 visible: status === Image.Ready
             }
             Icon {
@@ -60,7 +60,7 @@ Rectangle {
                     font.pixelSize: Style.fontLead
                     font.weight: Font.Medium
                 }
-                Txt { visible: !!model.version; text: model.version; muted: true }
+                Txt { visible: !!model.version; text: model.version; muted: true; Layout.maximumWidth: row.width * 0.22 }
                 Rectangle {
                     visible: !row.on
                     implicitWidth: offText.implicitWidth + Style.px(14); implicitHeight: Style.px(20)
@@ -70,10 +70,17 @@ Rectangle {
                 }
                 Rectangle {
                     visible: !!model.newVersion
-                    implicitWidth: updText.implicitWidth + Style.px(14); implicitHeight: Style.px(20)
+                    readonly property real maxW: row.width * 0.25
+                    implicitWidth: Math.min(updText.implicitWidth + Style.px(14), maxW); implicitHeight: Style.px(20)
                     radius: height / 2
                     color: Style.alpha(Style.accent, 0.22)
-                    Txt { id: updText; anchors.centerIn: parent; text: qsTr("Update: %1").arg(model.newVersion); font.pixelSize: Style.fontSmall }
+                    Txt {
+                        id: updText
+                        anchors { verticalCenter: parent.verticalCenter; left: parent.left; right: parent.right; leftMargin: Style.px(7); rightMargin: Style.px(7) }
+                        horizontalAlignment: Text.AlignHCenter
+                        text: qsTr("Update: %1").arg(model.newVersion)
+                        font.pixelSize: Style.fontSmall
+                    }
                 }
                 Rectangle {
                     visible: !!model.issues
@@ -101,7 +108,10 @@ Rectangle {
             ToolTip.visible: hovered
             ToolTip.delay: 500
             ToolTip.text: row.on ? qsTr("On — click to turn off") : qsTr("Off — click to turn on")
-            onToggled: row.toggled(checked)
+            onToggled: {
+                row.toggled(checked)
+                checked = Qt.binding(() => row.on)
+            }
         }
         QuietButton {
             plain: true

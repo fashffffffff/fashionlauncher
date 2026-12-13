@@ -9,6 +9,4 @@ QuietButton {
         : qsTr("Play with friends")
     tip: qsTr("Play together without a server")
     onClicked: Router.go("friends")
-    // Toasts for friend events. (Move to Main.qml so they show on every screen.)
-    FriendsNotices {}
 }

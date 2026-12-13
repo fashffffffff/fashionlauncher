@@ -23,7 +23,7 @@ ModalCard {
         open()
     }
     function start() {
-        const opts = Object.assign({ name: nameField.text, group: groupBox.editText, icon: iconKey }, toggles.opts)
+        const opts = Object.assign({ name: nameField.text.trim(), group: groupBox.editText.trim(), icon: iconKey }, toggles.opts)
         if (InstanceActions.copy(instanceId, opts)) close()
     }
 

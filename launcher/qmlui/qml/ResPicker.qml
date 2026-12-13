@@ -66,6 +66,8 @@ Button {
     Popup {
         id: popup
         y: control.height + Style.px(4)
+        margins: Style.px(8)
+        focus: true
         width: Math.max(control.width, Style.px(220))
         height: Math.min(list.contentHeight + topPadding + bottomPadding, Style.px(360))
         padding: Style.px(6)

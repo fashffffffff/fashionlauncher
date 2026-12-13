@@ -178,7 +178,7 @@ Flickable {
                         required property var modelData
                         x: heat.labelW + modelData.w * heat.pitch
                         y: 0
-                        text: Qt.locale().standaloneMonthName(modelData.m, Locale.ShortFormat)
+                        text: Qt.locale().standaloneMonthName(modelData.m + 1, Locale.ShortFormat)
                         muted: true
                         font.pixelSize: Style.fontSmall
                     }
@@ -190,7 +190,11 @@ Flickable {
                         required property int modelData
                         readonly property var c: heat.cells[modelData]
                         y: heat.topPad + modelData * heat.pitch + (heat.cell - height) / 2
-                        text: c ? Qt.locale().dayName(root.dateOf(c.date).getDay(), Locale.ShortFormat) : ""
+                        text: {
+                            if (!c) return ""
+                            const dow = root.dateOf(c.date).getDay()
+                            return Qt.locale().dayName(dow === 0 ? 7 : dow, Locale.ShortFormat)
+                        }
                         muted: true
                         font.pixelSize: Style.fontSmall
                     }
@@ -238,7 +242,7 @@ Flickable {
                     border.color: Style.line
                     readonly property real cx: heat.labelW + Math.floor(hover.cell / 7) * heat.pitch + heat.cell / 2
                     x: Math.max(0, Math.min(heat.width - width, cx - width / 2))
-                    y: heat.topPad + (hover.cell % 7) * heat.pitch - height - Style.px(6)
+                    y: Math.max(0, heat.topPad + (hover.cell % 7) * heat.pitch - height - Style.px(6))
                     Txt {
                         id: tipText
                         anchors.centerIn: parent
@@ -277,7 +281,7 @@ Flickable {
                         icon: modelData.icon
                         label: modelData.name
                         value: Fmt.duration(modelData.secs)
-                        ratio: modelData.secs / Math.max(1, root.s.topInstances[0].secs)
+                        ratio: modelData.secs / Math.max(1, (root.s.topInstances && root.s.topInstances.length > 0 ? root.s.topInstances[0].secs : 1))
                         TapHandler { onTapped: Router.openInstance(modelData.id) }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                     }
@@ -296,7 +300,7 @@ Flickable {
                         required property var modelData
                         label: "Minecraft " + modelData.label
                         value: Fmt.duration(modelData.secs)
-                        ratio: modelData.secs / Math.max(1, root.s.versions[0].secs)
+                        ratio: modelData.secs / Math.max(1, (root.s.versions && root.s.versions.length > 0 ? root.s.versions[0].secs : 1))
                     }
                 }
                 Rectangle {
@@ -313,7 +317,7 @@ Flickable {
                         required property var modelData
                         label: modelData.label || qsTr("Vanilla")
                         value: Fmt.duration(modelData.secs)
-                        ratio: modelData.secs / Math.max(1, root.s.loaders[0].secs)
+                        ratio: modelData.secs / Math.max(1, (root.s.loaders && root.s.loaders.length > 0 ? root.s.loaders[0].secs : 1))
                     }
                 }
                 Txt { visible: root.empty; text: qsTr("Nothing played yet."); muted: true }

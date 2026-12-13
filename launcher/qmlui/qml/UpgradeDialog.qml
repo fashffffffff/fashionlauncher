@@ -112,8 +112,22 @@ Item {
                     Keys.onEscapePressed: text = ""
                     Accessible.name: qsTr("Search Minecraft versions")
                 }
-                CreateChip { text: qsTr("Snapshots"); checked: Creator.versions.showSnapshots; onToggled: Creator.versions.showSnapshots = checked }
-                CreateChip { text: qsTr("Old versions"); checked: Creator.versions.showOld; onToggled: Creator.versions.showOld = checked }
+                CreateChip {
+                    text: qsTr("Snapshots")
+                    checked: Creator.versions.showSnapshots
+                    onToggled: {
+                        Creator.versions.showSnapshots = checked
+                        checked = Qt.binding(() => Creator.versions.showSnapshots)
+                    }
+                }
+                CreateChip {
+                    text: qsTr("Old versions")
+                    checked: Creator.versions.showOld
+                    onToggled: {
+                        Creator.versions.showOld = checked
+                        checked = Qt.binding(() => Creator.versions.showOld)
+                    }
+                }
                 QuietButton { iconName: "refresh"; tip: qsTr("Reload the version list"); onClicked: Creator.versions.reload(true) }
             }
             Rectangle {
@@ -140,7 +154,7 @@ Item {
                             anchors { fill: parent; leftMargin: Style.px(12); rightMargin: Style.px(12) }
                             Txt { text: model.version; font.weight: Font.Medium; Layout.fillWidth: true }
                             CreateBadge { visible: model.recommended; text: qsTr("Recommended") }
-                            CreateBadge { visible: model.type !== "release"; text: model.type; tint: Style.textMuted }
+                            CreateBadge { visible: model.type !== "release"; text: ({ snapshot: qsTr("Snapshot"), experiment: qsTr("Experiment"), old_beta: qsTr("Beta"), old_alpha: qsTr("Alpha") })[model.type] || model.type; tint: Style.textMuted }
                             Txt { text: model.date; muted: true; font.pixelSize: Style.fontSmall }
                         }
                     }
@@ -184,6 +198,7 @@ Item {
         ColumnLayout {
             visible: page.planning && page.targetMc.length > 0
             Layout.fillWidth: true
+            Layout.fillHeight: true
             Layout.alignment: Qt.AlignHCenter
             spacing: Style.px(12)
             BusyIndicator { running: visible; Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: Style.px(40); Layout.preferredHeight: Style.px(40) }
@@ -331,17 +346,19 @@ Item {
                         }
                         // clearly-labelled suggestions for missing mods
                         Repeater {
+                            id: sugRepeater
+                            readonly property string rowId: modelData.id
                             model: modelData.status === "missing" ? modelData.suggestions : []
                             delegate: AbstractButton {
                                 id: altRow
-                                readonly property bool chosen: page.choices[modelData.id] === index
+                                readonly property bool chosen: page.choices[sugRepeater.rowId] === index
                                 Layout.fillWidth: true
                                 Layout.leftMargin: Style.px(36)
                                 implicitHeight: altText.implicitHeight + Style.px(16)
                                 onClicked: {
                                     const c = Object.assign({}, page.choices)
-                                    if (chosen) delete c[modelData.id]
-                                    else c[modelData.id] = index
+                                    if (chosen) delete c[sugRepeater.rowId]
+                                    else c[sugRepeater.rowId] = index
                                     page.choices = c
                                 }
                                 background: Rectangle {
@@ -398,10 +415,19 @@ Item {
                         Txt { text: qsTr("Name of the copy"); muted: true }
                         Field {
                             id: nameField
+                            property bool userEdited: false
                             Layout.preferredWidth: Style.px(280)
                             text: page.planned ? Upgrade.defaultName(page.instanceId, page.plan.targetMc) : ""
                             placeholderText: qsTr("Name")
                             Accessible.name: qsTr("Name of the new instance")
+                            onTextEdited: userEdited = true
+                            Connections {
+                                target: page
+                                function onPlanChanged() {
+                                    if (!nameField.userEdited && page.planned)
+                                        nameField.text = Upgrade.defaultName(page.instanceId, page.plan.targetMc)
+                                }
+                            }
                         }
                     }
                     Txt {
@@ -417,10 +443,25 @@ Item {
                         Layout.fillWidth: true
                         spacing: Style.px(8)
                         ProgressBar {
+                            id: applyBar
                             from: 0; to: 1
                             value: Upgrade.applyJob.progress >= 0 ? Upgrade.applyJob.progress : 0
                             indeterminate: Upgrade.applyJob.progress < 0
                             Layout.fillWidth: true
+                            background: Rectangle {
+                                implicitHeight: Style.px(6)
+                                radius: height / 2
+                                color: Style.line
+                            }
+                            contentItem: Item {
+                                implicitHeight: Style.px(6)
+                                Rectangle {
+                                    width: applyBar.indeterminate ? parent.width * 0.35 : applyBar.visualPosition * parent.width
+                                    height: parent.height
+                                    radius: height / 2
+                                    color: Style.accent
+                                }
+                            }
                         }
                         Txt { text: Upgrade.applyJob.status || qsTr("Working…"); muted: true; font.pixelSize: Style.fontSmall }
                     }

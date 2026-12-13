@@ -60,19 +60,22 @@ ColumnLayout {
         TextArea {
             id: envText
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.max(Style.px(90), implicitHeight)
+            Layout.preferredHeight: Math.min(Style.px(180), Math.max(Style.px(90), implicitHeight))
+            clip: true
             text: env.toText(env.val("Env"))
             placeholderText: "MESA_GL_VERSION_OVERRIDE=4.5"
             placeholderTextColor: Style.textMuted
             color: Style.text
-            font.family: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "osx" ? "Menlo" : "monospace"
+            font.family: Style.mono
             font.pixelSize: Style.fontSmall
             wrapMode: TextEdit.NoWrap
             selectByMouse: true
             Accessible.name: qsTr("Environment variables")
             onActiveFocusChanged: if (!activeFocus) {
                 const json = env.fromText(text)
-                if (json !== JSON.stringify(JSON.parse(env.val("Env") || "{}"))) env.put("Env", json)
+                let prev = "{}"
+                try { prev = JSON.stringify(JSON.parse(env.val("Env") || "{}")) } catch (e) {}
+                if (json !== prev) env.put("Env", json)
             }
             background: Rectangle {
                 radius: Style.radius

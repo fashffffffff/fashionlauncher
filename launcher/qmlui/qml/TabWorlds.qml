@@ -73,7 +73,8 @@ Item {
                             Layout.fillWidth: true
                             text: model.name
                             onAccepted: { worlds.rename(index, text); row.renaming = false }
-                            Keys.onEscapePressed: row.renaming = false
+                            onEditingFinished: if (row.renaming) { worlds.rename(index, text); row.renaming = false }
+                            Keys.onEscapePressed: { text = model.name; row.renaming = false }
                         }
                         Txt {
                             Layout.fillWidth: true
@@ -94,7 +95,13 @@ Item {
                         onClicked: worldMenu.popup()
                         ThemedMenu {
                             id: worldMenu
-                            ThemedMenuItem { text: qsTr("Rename"); iconName: "pencil"; onTriggered: { row.renaming = true; renameField.forceActiveFocus(); renameField.selectAll() } }
+                            ThemedMenuItem {
+                                text: qsTr("Rename"); iconName: "pencil"
+                                onTriggered: {
+                                    row.renaming = true
+                                    Qt.callLater(() => { renameField.text = model.name; renameField.forceActiveFocus(); renameField.selectAll() })
+                                }
+                            }
                             ThemedMenuItem { text: qsTr("Make a copy"); iconName: "copy"; onTriggered: worlds.duplicate(index, qsTr("%1 copy").arg(model.name)) }
                             ThemedMenuItem { text: qsTr("Copy seed"); iconName: "copy"; onTriggered: { worlds.copySeed(index); Router.toast(qsTr("Seed copied")) } }
                             ThemedMenuItem { text: qsTr("Open folder"); iconName: "folder"; onTriggered: worlds.openFolder(index) }
@@ -122,6 +129,7 @@ Item {
         anchors.centerIn: parent
         width: Style.px(420)
         modal: true
+        focus: true
         padding: Style.px(22)
         background: Rectangle { radius: Style.radius; color: Style.surface; border.width: 1; border.color: Style.line }
         Overlay.modal: Rectangle { color: Style.alpha(Style.scrim, 0.6) }

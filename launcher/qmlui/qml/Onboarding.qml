@@ -82,7 +82,7 @@ Item {
                 ScrollBar.vertical: ScrollBar {}
                 delegate: AbstractButton {
                     id: langRow
-                    width: ListView.view.width - Style.px(10)
+                    width: ListView.view.width - Style.px(16)
                     height: Style.px(40)
                     hoverEnabled: true
                     readonly property bool on: modelData.key === Launcher.language
@@ -104,9 +104,11 @@ Item {
 
             // Step 2: account
             ColumnLayout {
+                id: accountStep
                 visible: ob.step === 1
                 Layout.fillWidth: true
                 spacing: Style.px(10)
+                property string offlineErr: ""
                 Rectangle {
                     visible: !!Accounts.current.name
                     Layout.fillWidth: true
@@ -116,13 +118,55 @@ Item {
                     RowLayout {
                         anchors { fill: parent; margins: Style.px(12) }
                         spacing: Style.px(10)
-                        Image { source: Accounts.current.face || ""; Layout.preferredWidth: Style.px(30); Layout.preferredHeight: Style.px(30); smooth: false }
+                        Image {
+                            visible: !!(Accounts.current.face) && status === Image.Ready
+                            source: Accounts.current.face || ""
+                            Layout.preferredWidth: Style.px(30); Layout.preferredHeight: Style.px(30); smooth: false
+                        }
                         Txt { text: qsTr("Signed in as %1").arg(Accounts.current.name || ""); Layout.fillWidth: true }
                         Icon { name: "check"; color: Style.success }
                     }
                 }
-                PrimaryButton { Layout.fillWidth: true; text: qsTr("Sign in with Microsoft"); onClicked: Router.openAccounts() }
-                QuietButton { Layout.fillWidth: true; iconName: "user"; text: qsTr("Add offline account"); onClicked: Router.openAccounts() }
+                PrimaryButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Sign in with Microsoft")
+                    onClicked: Router.openAccounts("microsoft")
+                }
+                Txt {
+                    Layout.topMargin: Style.px(6)
+                    text: qsTr("Or add an offline account (singleplayer & LAN)")
+                    muted: true
+                    font.pixelSize: Style.fontSmall
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Style.px(8)
+                    Field {
+                        id: obOfflineName
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Player nickname")
+                        maximumLength: 16
+                        onAccepted: obOfflineAdd.clicked()
+                    }
+                    QuietButton {
+                        id: obOfflineAdd
+                        text: qsTr("Add offline")
+                        enabled: obOfflineName.text.trim().length > 0
+                        onClicked: {
+                            const err = Accounts.addOffline(obOfflineName.text.trim())
+                            accountStep.offlineErr = err
+                            if (err.length === 0) obOfflineName.text = ""
+                        }
+                    }
+                }
+                Txt {
+                    visible: accountStep.offlineErr.length > 0
+                    text: accountStep.offlineErr
+                    color: Style.danger
+                    font.pixelSize: Style.fontSmall
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
             }
 
             // Step 3: first instance

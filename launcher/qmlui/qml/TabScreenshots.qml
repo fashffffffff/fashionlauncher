@@ -12,7 +12,7 @@ Item {
 
     FolderListModel {
         id: shots
-        folder: tab.dir ? "file://" + tab.dir : ""
+        folder: Launcher.fileUrl(tab.dir)
         nameFilters: ["*.png", "*.jpg", "*.jpeg"]
         showDirs: false
         sortField: FolderListModel.Time
@@ -49,7 +49,6 @@ Item {
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     sourceSize.width: 520
-                    layer.enabled: true
                 }
             }
             Txt {
@@ -70,6 +69,7 @@ Item {
         width: parent.width * 0.86
         height: parent.height * 0.86
         modal: true
+        focus: true
         background: Rectangle { color: "transparent" }
         Overlay.modal: Rectangle { color: Style.alpha(Style.scrim, 0.85) }
         contentItem: Item {

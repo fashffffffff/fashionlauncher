@@ -47,6 +47,7 @@ QtObject {
 
     readonly property string display: ty.display
     readonly property string ui: ty.ui
+    readonly property string mono: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "osx" ? "Menlo" : "monospace"
     readonly property real scale: ty.scale > 0 ? ty.scale : 1
 
     // Layout tokens: where navigation sits and how panels are drawn
@@ -73,6 +74,7 @@ QtObject {
     readonly property int fontBody: px(14)
     readonly property int fontLead: px(17)
     readonly property int fontTitle: px(22)
+    readonly property int fontPageTitle: px(28)
     readonly property int fontHero: px(lay.heroSize > 0 ? lay.heroSize : 52)
 
     function dur(ms) { return motion ? ms / speed : 0 }

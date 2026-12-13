@@ -20,7 +20,7 @@ Item {
 
     Component.onCompleted: Skins.load()
 
-    function fileUrl(path) { return !path ? "" : (path.startsWith("/") ? "file://" : "file:///") + path }
+    function fileUrl(path) { return Launcher.fileUrl(path) }
 
     ColumnLayout {
         anchors { fill: parent; margins: Style.px(32) }
@@ -30,7 +30,10 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: Style.px(12)
-            QuietButton { plain: true; iconName: "arrow-left"; tip: qsTr("Back"); onClicked: Router.back() }
+            QuietButton {
+                visible: !!page.StackView.view && page.StackView.view.depth > 1
+                plain: true; iconName: "arrow-left"; tip: qsTr("Back"); onClicked: Router.back()
+            }
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
@@ -230,7 +233,7 @@ Item {
                             id: playerField
                             Layout.fillWidth: true
                             iconName: "search"
-                            placeholderText: qsTr("Player name, to copy their skin")
+                            placeholderText: qsTr("Player name")
                             maximumLength: 16
                             enabled: !Skins.busy
                             onAccepted: getBtn.clicked()
@@ -323,8 +326,25 @@ Item {
                                         onClicked: skinMenu.popup()
                                         ThemedMenu {
                                             id: skinMenu
-                                            ThemedMenuItem { text: qsTr("Rename"); iconName: "pencil"; onTriggered: { cell.renaming = true; renameField.forceActiveFocus(); renameField.selectAll() } }
-                                            ThemedMenuItem { text: qsTr("Delete"); iconName: "trash"; danger: true; enabled: !cell.modelData.inUse; onTriggered: Skins.remove(cell.modelData.key) }
+                                            ThemedMenuItem {
+                                                text: qsTr("Rename"); iconName: "pencil"
+                                                onTriggered: {
+                                                    cell.renaming = true
+                                                    Qt.callLater(() => { renameField.forceActiveFocus(); renameField.selectAll() })
+                                                }
+                                            }
+                                            ThemedMenuItem {
+                                                text: qsTr("Delete"); iconName: "trash"; danger: true; enabled: !cell.modelData.inUse
+                                                onTriggered: {
+                                                    const skinKey = cell.modelData.key
+                                                    confirmSkin.ask(
+                                                        { title: qsTr("Delete “%1”?").arg(cell.modelData.name),
+                                                          text: qsTr("Removes this skin from your library."),
+                                                          buttons: [qsTr("Delete"), qsTr("Cancel")], tone: "danger" },
+                                                        i => { if (i === 0) Skins.remove(skinKey) }
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -359,7 +379,12 @@ Item {
         id: drop
         anchors.fill: parent
         keys: ["text/uri-list"]
-        onDropped: (d) => { if (d.hasUrls) { Skins.addFiles(d.urls); d.accept() } }
+        onEntered: (d) => { d.accepted = d.hasUrls && d.urls.some(u => /\.png$/i.test(u.toString())) }
+        onDropped: (d) => {
+            if (!d.hasUrls) return
+            const pngs = d.urls.filter(u => /\.png$/i.test(u.toString()))
+            if (pngs.length > 0) { Skins.addFiles(pngs); d.accept() }
+        }
         Rectangle {
             anchors { fill: parent; margins: Style.px(16) }
             visible: drop.containsDrag
@@ -370,4 +395,5 @@ Item {
             Txt { anchors.centerIn: parent; text: qsTr("Drop to add to your skins"); font.pixelSize: Style.fontTitle; font.weight: Font.DemiBold }
         }
     }
+    ConfirmDialog { id: confirmSkin }
 }

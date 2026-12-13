@@ -64,6 +64,8 @@ AbstractButton {
     Popup {
         id: finder
         y: dd.height + Style.px(4)
+        margins: Style.px(8)
+        focus: true
         width: Math.max(dd.width, Style.px(280))
         height: Style.px(380)
         padding: Style.px(8)

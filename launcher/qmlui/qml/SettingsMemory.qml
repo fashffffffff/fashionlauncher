@@ -10,6 +10,7 @@ SettingsSection {
     readonly property int ram: Settings.totalRamMiB
     readonly property int minMem: val("MinMemAlloc") || 512
     readonly property int maxMem: val("MaxMemAlloc") || 1024
+    property bool advancedOpen: !instanceId.length ? false : false
 
     function gb(mib) { return qsTr("%1 GB").arg((mib / 1024).toLocaleString(Qt.locale(), "f", mib % 1024 === 0 ? 0 : 1)) }
 
@@ -21,15 +22,6 @@ SettingsSection {
         unit: qsTr("MiB")
         hint: ms.gb(value)
         onCommitted: (v) => { ms.put("MaxMemAlloc", Math.round(v)); if (v < ms.minMem) ms.put("MinMemAlloc", Math.round(v)) }
-    }
-    SettingsSlider {
-        label: qsTr("Memory at start")
-        description: qsTr("Reserved when the game starts. Usually lower than the maximum.")
-        from: 128; to: Math.max(ms.ram, 1024); stepSize: 128
-        value: ms.minMem
-        unit: qsTr("MiB")
-        hint: ms.gb(value)
-        onCommitted: (v) => { ms.put("MinMemAlloc", Math.round(v)); if (v > ms.maxMem) ms.put("MaxMemAlloc", Math.round(v)) }
     }
     RowLayout {
         Layout.fillWidth: true
@@ -50,6 +42,22 @@ SettingsSection {
                 ms.put("MinMemAlloc", Math.min(1024, rec))
             }
         }
+    }
+    QuietButton {
+        plain: true
+        iconName: "chevron-right"
+        text: ms.advancedOpen ? qsTr("Hide starting memory") : qsTr("Memory at start (Advanced)")
+        onClicked: ms.advancedOpen = !ms.advancedOpen
+    }
+    SettingsSlider {
+        visible: ms.advancedOpen
+        label: qsTr("Memory at start")
+        description: qsTr("Reserved when the game starts. Usually lower than the maximum.")
+        from: 128; to: Math.max(ms.ram, 1024); stepSize: 128
+        value: ms.minMem
+        unit: qsTr("MiB")
+        hint: ms.gb(value)
+        onCommitted: (v) => { ms.put("MinMemAlloc", Math.round(v)); if (v > ms.maxMem) ms.put("MaxMemAlloc", Math.round(v)) }
     }
     Txt {
         text: qsTr("This computer has %1 of memory.").arg(ms.gb(ms.ram))

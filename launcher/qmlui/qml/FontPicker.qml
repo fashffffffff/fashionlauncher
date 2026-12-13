@@ -8,6 +8,10 @@ RowLayout {
     property string label
     property string value
     signal picked(string family)
+    readonly property var allFonts: {
+        const bundled = ["Dela Gothic One", "Tektur", "Golos Text", "Unbounded"]
+        return bundled.concat(Qt.fontFamilies().filter(f => bundled.indexOf(f) < 0 && !f.startsWith(".")))
+    }
     spacing: Style.px(14)
     Layout.fillWidth: true
 
@@ -29,7 +33,8 @@ RowLayout {
 
     Popup {
         id: pop
-        y: -height / 2
+        parent: Overlay.overlay
+        anchors.centerIn: parent
         width: Style.px(360)
         height: Style.px(420)
         padding: Style.px(10)
@@ -47,10 +52,8 @@ RowLayout {
                 ScrollBar.vertical: ScrollBar {}
                 // Bundled faces first, then everything installed on this computer
                 model: {
-                    const bundled = ["Dela Gothic One", "Tektur", "Golos Text", "Unbounded"]
-                    const all = bundled.concat(Qt.fontFamilies().filter(f => bundled.indexOf(f) < 0 && !f.startsWith(".")))
                     const q = filter.text.toLowerCase()
-                    return q ? all.filter(f => f.toLowerCase().indexOf(q) >= 0) : all
+                    return q ? fp.allFonts.filter(f => f.toLowerCase().indexOf(q) >= 0) : fp.allFonts
                 }
                 delegate: AbstractButton {
                     id: row

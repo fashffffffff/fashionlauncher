@@ -78,11 +78,14 @@ Item {
     Repeater {
         model: root.faces.length === 6 ? root.faces : []
         delegate: Image {
+            property bool counted: false
+            function countOnce() { if (!counted && status === Image.Ready) { counted = true; root.loaded++ } }
             visible: false
             source: modelData
             sourceSize: Qt.size(4, 4)
             asynchronous: true
-            onStatusChanged: if (status === Image.Ready) root.loaded++
+            onStatusChanged: countOnce()
+            Component.onCompleted: countOnce()
         }
     }
 }

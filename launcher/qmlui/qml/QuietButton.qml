@@ -5,6 +5,7 @@ import QtQuick.Controls
 Button {
     id: control
     property string iconName
+    property real iconRotation: 0
     property string tip
     property bool danger: false
     property bool plain: false
@@ -50,6 +51,7 @@ Button {
             id: btnIcon
             visible: control.iconName.length > 0
             name: control.iconName
+            rotation: control.iconRotation
             color: control.ink
             size: Style.px(18)
             anchors.verticalCenter: parent.verticalCenter

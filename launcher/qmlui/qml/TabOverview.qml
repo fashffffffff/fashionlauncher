@@ -27,43 +27,82 @@ Item {
                     id: nameField
                     Layout.fillWidth: true
                     text: tab.instance ? tab.instance.name : ""
-                    onAccepted: Launcher.renameInstance(tab.instanceId, text)
+                    onAccepted: {
+                        const t = text.trim()
+                        if (t.length > 0 && tab.instance && t !== tab.instance.name) Launcher.renameInstance(tab.instanceId, t)
+                    }
                 }
                 QuietButton {
                     text: qsTr("Rename")
-                    enabled: tab.instance && nameField.text.trim().length > 0 && nameField.text !== tab.instance.name
-                    onClicked: Launcher.renameInstance(tab.instanceId, nameField.text)
+                    enabled: !!tab.instance && nameField.text.trim().length > 0 && nameField.text.trim() !== tab.instance.name
+                    onClicked: Launcher.renameInstance(tab.instanceId, nameField.text.trim())
                 }
                 QuietButton { iconName: "image"; text: qsTr("Change icon"); onClicked: Launcher.changeIcon(tab.instanceId) }
             }
 
-            Txt { text: qsTr("Actions"); font.weight: Font.DemiBold; Layout.topMargin: Style.px(8) }
-            GridLayout {
+            Txt { text: qsTr("Minecraft version and mod loader"); font.weight: Font.DemiBold; Layout.topMargin: Style.px(8) }
+            Rectangle {
                 Layout.fillWidth: true
-                columns: 3
-                uniformCellWidths: true
-                columnSpacing: Style.px(10)
-                rowSpacing: Style.px(10)
-                Action { iconName: "folder"; text: qsTr("Open folder"); onClicked: Launcher.openInstanceFolder(tab.instanceId) }
-                Action { iconName: "terminal"; text: qsTr("Game log"); onClicked: Launcher.showConsole(tab.instanceId) }
-                Action { iconName: "link"; text: qsTr("Share game log"); onClicked: shareConfirm.open() }
-                Action {
-                    iconName: "globe"; text: qsTr("Share instance")
-                    onClicked: Qt.createComponent("ShareDialog.qml").createObject(tab, { instanceId: tab.instanceId, destroyOnClose: true }).open()
+                implicitHeight: verCol.implicitHeight + Style.px(24)
+                radius: Style.radius
+                color: Style.alpha(Style.text, 0.04)
+                border.width: 1
+                border.color: Style.panelBorder
+                ColumnLayout {
+                    id: verCol
+                    anchors { fill: parent; margins: Style.px(12) }
+                    spacing: Style.px(8)
+                    Txt { text: Fmt.versionLine(tab.instance) || qsTr("Unknown version"); font.pixelSize: Style.fontLead; font.weight: Font.Medium; Layout.fillWidth: true }
+                    Txt {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        muted: true
+                        font.pixelSize: Style.fontSmall
+                        text: qsTr("Change version updates this instance directly; Upgrade makes a safe copy and updates your mods for a newer Minecraft version.")
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: Style.px(10)
+                        QuietButton { text: qsTr("Change version or loader"); onClicked: Router.open("version", { instanceId: tab.instanceId }) }
+                        QuietButton { iconName: "cube"; text: qsTr("Upgrade to newer version…"); onClicked: Router.open("upgrade", { instanceId: tab.instanceId }) }
+                    }
                 }
-                Action { iconName: "play"; text: qsTr("Play offline"); onClicked: Launcher.launch(tab.instanceId, true) }
-                Action { iconName: "copy"; text: qsTr("Copy instance"); onClicked: Launcher.copyInstance(tab.instanceId) }
-                Action { iconName: "sliders"; text: qsTr("Copy game settings"); onClicked: Router.copyGameOptions({ source: tab.instanceId }) }
-                Action { iconName: "export"; text: qsTr("Export"); onClicked: Launcher.exportInstance(tab.instanceId) }
-                Action { iconName: "cube"; text: qsTr("Move to another Minecraft version…"); onClicked: Router.open("upgrade", { instanceId: tab.instanceId }) }
-                Action { iconName: "trash"; text: qsTr("Delete"); danger: true; onClicked: Launcher.deleteInstance(tab.instanceId) }
             }
 
-            Txt { text: qsTr("Version"); font.weight: Font.DemiBold; Layout.topMargin: Style.px(8) }
+            Txt { text: qsTr("Actions"); font.weight: Font.DemiBold; Layout.topMargin: Style.px(8) }
+            Flow {
+                Layout.fillWidth: true
+                spacing: Style.px(10)
+                QuietButton { implicitHeight: Style.px(42); iconName: "folder"; text: qsTr("Open folder"); onClicked: Launcher.openInstanceFolder(tab.instanceId) }
+                QuietButton { implicitHeight: Style.px(42); iconName: "copy"; text: qsTr("Duplicate"); onClicked: Launcher.copyInstance(tab.instanceId) }
+                QuietButton {
+                    implicitHeight: Style.px(42); iconName: "globe"; text: qsTr("Share")
+                    onClicked: Qt.createComponent("ShareDialog.qml").createObject(tab, { instanceId: tab.instanceId, destroyOnClose: true }).open()
+                }
+                QuietButton {
+                    implicitHeight: Style.px(42); iconName: "more"; text: qsTr("More…")
+                    onClicked: moreMenu.popup()
+                    ThemedMenu {
+                        id: moreMenu
+                        ThemedMenuItem { iconName: "play"; text: qsTr("Play offline"); onTriggered: Launcher.launch(tab.instanceId, true) }
+                        ThemedMenuItem { iconName: "sliders"; text: qsTr("Copy game settings…"); onTriggered: Router.copyGameOptions({ source: tab.instanceId }) }
+                        ThemedMenuItem { iconName: "export"; text: qsTr("Export archive…"); onTriggered: Launcher.exportInstance(tab.instanceId) }
+                        ThemedMenuItem { iconName: "terminal"; text: qsTr("Open game log window"); onTriggered: Launcher.showConsole(tab.instanceId) }
+                        ThemedMenuItem { iconName: "link"; text: qsTr("Share game log…"); onTriggered: shareConfirm.open() }
+                    }
+                }
+            }
+
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; Layout.topMargin: Style.px(6); color: Style.alpha(Style.text, 0.08) }
             RowLayout {
-                spacing: Style.px(12)
-                Txt { text: Fmt.versionLine(tab.instance) || qsTr("Unknown version"); font.pixelSize: Style.fontLead }
-                QuietButton { text: qsTr("Change version or loader"); onClicked: Router.open("version", { instanceId: tab.instanceId }) }
+                Layout.fillWidth: true
+                Txt {
+                    Layout.fillWidth: true
+                    muted: true
+                    font.pixelSize: Style.fontSmall
+                    text: qsTr("Removing an instance deletes its worlds, mods, and settings inside this folder.")
+                }
+                QuietButton { iconName: "trash"; text: qsTr("Delete instance"); danger: true; onClicked: Launcher.deleteInstance(tab.instanceId) }
             }
 
             Txt {
@@ -87,6 +126,7 @@ Item {
         anchors.centerIn: parent
         width: Style.px(460)
         modal: true
+        focus: true
         padding: Style.px(22)
         readonly property string file: { opened; return Launcher.latestLogFile(tab.instanceId) }
         onAboutToShow: Launcher.resetLogShare()

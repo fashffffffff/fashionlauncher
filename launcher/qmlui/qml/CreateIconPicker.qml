@@ -6,6 +6,8 @@ import QtQuick.Dialogs
 // Pick the new instance's icon from the icon library, or add an image file.
 Popup {
     id: picker
+    parent: Overlay.overlay
+    anchors.centerIn: parent
     property string currentKey: "default"
     property string autoLabel: ""          // e.g. "Modpack logo"; empty hides the option
     property string autoSource: ""

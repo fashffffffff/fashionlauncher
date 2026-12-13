@@ -60,7 +60,9 @@ Item {
                     }
                     PrimaryButton {
                         text: qsTr("Play together"); iconName: "play"
-                        enabled: Friends.available
+                        enabled: Friends.available && Friends.friends.length > 0
+                        ToolTip.visible: hovered && Friends.friends.length === 0
+                        ToolTip.text: qsTr("Add a friend first to play together")
                         onClicked: playDialog.openFor(page.params.instanceId || Router.selectedId, [])
                     }
                 }
@@ -151,6 +153,15 @@ Item {
                                 Layout.fillWidth: true
                                 friend: modelData
                                 onInvite: playDialog.openFor(page.params.instanceId || Router.selectedId, [modelData.key])
+                                onRemoveRequested: {
+                                    const key = modelData.key
+                                    confirmRemoveFriend.ask(
+                                        { title: qsTr("Remove %1?").arg(modelData.name || qsTr("friend")),
+                                          text: qsTr("You can add them again later with their friend code."),
+                                          buttons: [qsTr("Remove"), qsTr("Cancel")], tone: "danger" },
+                                        i => { if (i === 0) Friends.removeFriend(key) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -165,4 +176,5 @@ Item {
             }
         }
     }
+    ConfirmDialog { id: confirmRemoveFriend }
 }

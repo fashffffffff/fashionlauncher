@@ -73,7 +73,15 @@ ColumnLayout {
                 removable: true
                 selected: pano.source === modelData.name
                 onClicked: Backgrounds.panoramaSource = modelData.name
-                onRemoveRequested: Backgrounds.removePanorama(modelData.name)
+                onRemoveRequested: {
+                    const panoName = modelData.name
+                    confirmPano.ask(
+                        { title: qsTr("Delete “%1”?").arg(panoName),
+                          text: qsTr("Removes this custom panorama from your themes folder."),
+                          buttons: [qsTr("Delete"), qsTr("Cancel")], tone: "danger" },
+                        i => { if (i === 0) Backgrounds.removePanorama(panoName) }
+                    )
+                }
             }
         }
         // Drop zone / picker for your own.
@@ -166,4 +174,5 @@ ColumnLayout {
         nameFilters: [qsTr("Panoramas (*.zip *.png *.jpg *.jpeg *.webp)")]
         onAccepted: pano.importUrls(selectedFiles)
     }
+    ConfirmDialog { id: confirmPano }
 }

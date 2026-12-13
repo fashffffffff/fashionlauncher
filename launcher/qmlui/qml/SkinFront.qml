@@ -11,7 +11,7 @@ Item {
     implicitWidth: 64
     implicitHeight: 128
 
-    Image { id: probe; source: !front.source ? "" : (front.source.startsWith("/") ? "file://" : "file:///") + front.source; visible: false }
+    Image { id: probe; source: Launcher.fileUrl(front.source); visible: false }
 
     // Every rectangle: [x, y on the 16×32 grid, w, h, u, v in the texture, mirrored]
     readonly property var parts: {

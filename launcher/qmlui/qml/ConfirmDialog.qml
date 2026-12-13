@@ -57,6 +57,7 @@ ModalCard {
         Layout.topMargin: Style.px(6)
         spacing: Style.px(8)
         Repeater {
+            id: cancelRepeater
             // Way out first (left), main action last (right)
             model: dlg.buttons.length > 1 ? dlg.buttons.slice(1).reverse() : []
             delegate: QuietButton { text: modelData; onClicked: dlg.pick(dlg.buttons.length - 1 - index) }
@@ -70,5 +71,10 @@ ModalCard {
             onClicked: dlg.pick(0)
         }
     }
-    onOpened: mainBtn.forceActiveFocus()
+    onOpened: {
+        if (dlg.tone === "danger" && cancelRepeater.count > 0)
+            cancelRepeater.itemAt(cancelRepeater.count - 1).forceActiveFocus()
+        else
+            mainBtn.forceActiveFocus()
+    }
 }

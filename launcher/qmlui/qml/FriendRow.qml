@@ -6,6 +6,7 @@ Rectangle {
     id: row
     property var friend: ({})
     signal invite()
+    signal removeRequested()
     implicitHeight: Style.px(64)
     radius: Style.radius
     color: hover.hovered ? Style.alpha(Style.text, 0.05) : "transparent"
@@ -78,7 +79,7 @@ Rectangle {
         ThemedMenuItem {
             text: row.friend.pending ? qsTr("Cancel request") : qsTr("Remove friend")
             iconName: "trash"; danger: true
-            onTriggered: Friends.removeFriend(row.friend.key)
+            onTriggered: row.friend.pending ? Friends.removeFriend(row.friend.key) : row.removeRequested()
         }
     }
 }

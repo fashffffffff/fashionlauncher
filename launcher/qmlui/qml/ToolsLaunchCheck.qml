@@ -51,7 +51,7 @@ Item {
             } else if (p.fixAction === "find") {
                 close()
                 Tools.requestFind(instanceId, p.fixArg || "")
-                Router.openInstance(instanceId, "mods")
+                Router.open("browse", { instanceId: instanceId, kind: "mods", fromInstance: true })
             } else if (p.fixAction === "settings") {
                 close()
                 Router.openInstance(instanceId, "settings")
@@ -158,7 +158,7 @@ Item {
                     muted: true
                     font.pixelSize: Style.fontSmall
                     wrapMode: Text.WordWrap
-                    TapHandler { onTapped: keepChecking.toggle() }
+                    TapHandler { onTapped: { keepChecking.toggle(); keepChecking.toggled() } }
                 }
                 QuietButton { text: qsTr("Play anyway"); onClicked: dialog.play() }
                 PrimaryButton {

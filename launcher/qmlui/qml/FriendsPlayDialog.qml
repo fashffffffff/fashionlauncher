@@ -59,7 +59,7 @@ Popup {
     modal: true
     focus: true
     background: Rectangle { radius: Style.radius; color: Style.surface; border.width: 1; border.color: Style.line }
-    Overlay.modal: Rectangle { color: Style.scrim }
+    Overlay.modal: Rectangle { color: Style.alpha(Style.scrim, 0.6) }
 
     ScrollView {
         anchors.fill: parent

@@ -48,7 +48,16 @@ AbstractButton {
         }
     }
     contentItem: Item {
+        Rectangle {
+            visible: slot.iconSource.length > 0 && slot.selected
+            anchors.centerIn: slotIcon
+            width: slotIcon.width * 1.38
+            height: width
+            radius: width / 2
+            color: Style.alpha(Style.accent, Style.dark ? 0.28 : 0.2)
+        }
         Image {
+            id: slotIcon
             visible: slot.iconSource.length > 0
             anchors.centerIn: parent
             width: parent.width * 0.58
@@ -57,19 +66,6 @@ AbstractButton {
             sourceSize: Qt.size(width * 2, height * 2)
             smooth: false   // keep pixel-art icons crisp
             scale: slot.selected ? 1.08 : 1
-            // The selected item glows along its own silhouette, like an enchanted item in the hotbar
-            layer.enabled: slot.selected
-            layer.effect: MultiEffect {
-                shadowEnabled: true
-                shadowColor: Qt.lighter(Style.accent, 1.25)
-                shadowBlur: 1.0
-                blurMax: 40
-                shadowScale: 1.22
-                shadowOpacity: Style.dark ? 1.0 : 0.75
-                shadowHorizontalOffset: 0
-                shadowVerticalOffset: 0
-                autoPaddingEnabled: true
-            }
             Behavior on scale { NumberAnimation { duration: Style.dur(140); easing.type: Easing.OutBack } }
         }
         Icon {

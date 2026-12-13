@@ -190,7 +190,15 @@ ColumnLayout {
             label: qsTr("Also offer screenshots")
             description: qsTr("Off unless you turn it on. Screenshots are yours and can't be brought back.")
             checked: st.screenshots
-            onToggled: (on) => { st.screenshots = on; st.rescan() }
+            onToggled: (on) => {
+                st.screenshots = on
+                if (!on && st.picked.screenshots) {
+                    const p = Object.assign({}, st.picked)
+                    p.screenshots = false
+                    st.picked = p
+                }
+                st.rescan()
+            }
         }
 
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Style.alpha(Style.text, 0.08) }
@@ -309,7 +317,7 @@ ColumnLayout {
                                 Layout.fillWidth: true
                                 text: modelData.shown
                                 elide: Text.ElideMiddle
-                                font.family: "Menlo"
+                                font.family: Style.mono
                                 font.pixelSize: Style.fontSmall
                             }
                             Txt { text: st.size(modelData.bytes); muted: true; font.pixelSize: Style.fontSmall }

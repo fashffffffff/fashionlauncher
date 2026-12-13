@@ -37,6 +37,9 @@ Item {
         if (!value) return
         if (item.type === "theme") {
             Theme.apply(value)
+        } else if (item.video) {
+            Theme.setToken("background", "mode", "video")
+            Theme.setToken("background", "video", value)
         } else {
             Theme.setToken("background", "mode", "image")
             Theme.setToken("background", "image", value)
@@ -49,33 +52,6 @@ Item {
     Component.onCompleted: {
         if (!Gallery.items.length || Gallery.error.length) Gallery.refresh()
         else Gallery.recheckInstalled()
-    }
-
-    Connections {
-        target: Gallery
-        function onInstallFinished(id, ok, kind, value, message) {
-            const item = page.itemById(id)
-            const name = item ? item.name : id
-            if (!ok) {
-                Sounds.play("error")
-                Router.toast(message, true)
-                return
-            }
-            if (kind === "theme") {
-                Theme.reloadThemes()
-            } else {
-                const file = Backgrounds.importFile(value)
-                if (!file.length) {
-                    Sounds.play("error")
-                    Router.toast(qsTr("Couldn't add “%1” to your backgrounds.").arg(name), true)
-                    return
-                }
-                Gallery.markInstalled(id, file)
-            }
-            Sounds.play("success")
-            Router.toast(kind === "theme" ? qsTr("“%1” installed. Press Apply to use it.").arg(name)
-                                          : qsTr("“%1” added to your backgrounds.").arg(name), false)
-        }
     }
 
     ColumnLayout {
@@ -128,7 +104,10 @@ Item {
                     CreateChip {
                         text: modelData
                         checked: page.activeTags.indexOf(modelData) >= 0
-                        onClicked: page.toggleTag(modelData)
+                        onClicked: {
+                            page.toggleTag(modelData)
+                            checked = Qt.binding(() => page.activeTags.indexOf(modelData) >= 0)
+                        }
                     }
                 }
             }
@@ -233,6 +212,7 @@ Item {
         y: (parent.height - height) / 2
         width: Math.min(parent.width - Style.px(80), Style.px(560))
         modal: true
+        focus: true
         padding: Style.px(24)
         onOpened: addressField.text = Gallery.indexUrl
         background: Rectangle { radius: Style.radius + Style.px(4); color: Style.surface; border.width: 1; border.color: Style.line }

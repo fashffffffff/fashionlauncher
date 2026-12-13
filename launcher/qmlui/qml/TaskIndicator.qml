@@ -131,10 +131,21 @@ Item {
                             }
                             Txt { Layout.fillWidth: true; text: status; muted: true; font.pixelSize: Style.fontSmall; visible: status.length > 0 }
                             ProgressBar {
+                                id: taskBar
                                 Layout.fillWidth: true
                                 from: 0; to: 1
                                 value: progress >= 0 ? progress : 0
                                 indeterminate: progress < 0
+                                background: Rectangle { implicitHeight: Style.px(5); radius: height / 2; color: Style.line }
+                                contentItem: Item {
+                                    implicitHeight: Style.px(5)
+                                    Rectangle {
+                                        width: taskBar.indeterminate ? parent.width * 0.35 : taskBar.visualPosition * parent.width
+                                        height: parent.height
+                                        radius: height / 2
+                                        color: Style.accent
+                                    }
+                                }
                             }
                         }
                         QuietButton {

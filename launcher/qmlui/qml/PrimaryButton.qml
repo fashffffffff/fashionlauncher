@@ -58,12 +58,17 @@ Button {
 
             // progress fill
             Rectangle {
+                id: progressFill
                 visible: control.progress !== undefined
-                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                anchors { top: parent.top; bottom: parent.bottom }
                 width: control.progress >= 0 ? parent.width * control.progress : parent.width * 0.3
                 color: Style.alpha(control.ink, 0.16)
                 radius: parent.radius
                 Behavior on width { NumberAnimation { duration: Style.dur(200) } }
+                Connections {
+                    target: control
+                    function onProgressChanged() { if (control.progress === undefined || control.progress >= 0) progressFill.x = 0 }
+                }
                 // indeterminate sweep
                 SequentialAnimation on x {
                     running: control.progress !== undefined && control.progress < 0 && Style.motion

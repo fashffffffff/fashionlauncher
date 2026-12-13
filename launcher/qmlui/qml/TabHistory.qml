@@ -10,7 +10,7 @@ Item {
     property var snapshots: []
     property bool loading: true
     property var pending: null   // snapshot waiting for confirmation
-    readonly property bool running: !!(instance && instance.running)
+    readonly property bool running: !!(instance && instance.running) || !!Launcher.launches[instanceId]
 
     function reload() { if (instanceId) Store.loadHistory(instanceId) }
     onInstanceIdChanged: reload()
@@ -105,7 +105,7 @@ Item {
                             text: qsTr("The last %1 launches are remembered. You can go back to any of them; worlds and settings stay as they are.").arg(5)
                         }
                     }
-                    Txt { text: tab.savedText(); color: Store.savedBytes > 0 ? Style.success : Style.textMuted; font.weight: Font.DemiBold }
+                    Txt { text: tab.savedText(); color: Store.savedBytes > 0 && Store.sharedInstances >= 2 ? Style.success : Style.textMuted; font.weight: Font.DemiBold }
                 }
                 SettingsSwitch {
                     label: qsTr("Share identical files between instances")
@@ -183,6 +183,7 @@ Item {
         anchors.centerIn: parent
         width: Style.px(460)
         modal: true
+        focus: true
         padding: Style.px(22)
         background: Rectangle { radius: Style.radius; color: Style.surface; border.width: 1; border.color: Style.line }
         Overlay.modal: Rectangle { color: Style.alpha(Style.scrim, 0.6) }
@@ -223,6 +224,7 @@ Item {
         anchors.centerIn: parent
         width: Style.px(460)
         modal: true
+        focus: true
         padding: Style.px(22)
         background: Rectangle { radius: Style.radius; color: Style.surface; border.width: 1; border.color: Style.line }
         Overlay.modal: Rectangle { color: Style.alpha(Style.scrim, 0.6) }
@@ -235,10 +237,16 @@ Item {
                 muted: true
                 text: qsTr("These files were no longer on this computer and couldn't be downloaded again. Add them yourself if you need them:")
             }
-            Txt {
+            ScrollView {
                 Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: missingDialog.names.join("\n")
+                Layout.maximumHeight: Style.px(260)
+                contentWidth: availableWidth
+                clip: true
+                Txt {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: missingDialog.names.join("\n")
+                }
             }
             QuietButton { Layout.alignment: Qt.AlignRight; text: qsTr("Close"); onClicked: missingDialog.close() }
         }

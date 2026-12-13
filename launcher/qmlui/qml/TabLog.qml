@@ -105,10 +105,17 @@ Item {
                 Keys.onEscapePressed: text = ""
             }
             Item { Layout.fillWidth: true }
-            QuietButton { iconName: "copy"; tip: qsTr("Copy the log"); onClicked: { log.copy(search.text.length > 0); Router.toast(qsTr("Log copied."), false) } }
+            QuietButton {
+                iconName: "copy"; tip: qsTr("Copy the log"); enabled: log.totalLines > 0
+                onClicked: {
+                    const filtered = search.text.length > 0 || !log.showLauncher || !log.showInfo || !log.showWarnings || !log.showErrors
+                    log.copy(filtered)
+                    Router.toast(qsTr("Log copied."), false)
+                }
+            }
             QuietButton {
                 iconName: "export"; tip: qsTr("Save to a file")
-                onClicked: { saveDialog.selectedFile = "file://" + log.suggestedFileName(); saveDialog.open() }
+                onClicked: { saveDialog.selectedFile = Launcher.fileUrl(log.suggestedFileName()); saveDialog.open() }
                 enabled: log.totalLines > 0
             }
             QuietButton { iconName: "link"; tip: qsTr("Upload and copy link"); onClicked: shareConfirm.open() }
@@ -145,7 +152,10 @@ Item {
                 boundsBehavior: Flickable.StopAtBounds
                 reuseItems: true
                 cacheBuffer: 2000
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AsNeeded
+                    onActiveChanged: if (!active) tab.pinned = lines.nearEnd
+                }
                 // Follow new lines while at the bottom; scrolling up pauses it.
                 // wrapped lines change the content height after layout, so "at the end" allows some slack
                 readonly property bool nearEnd: contentHeight <= height || contentY + height >= contentHeight - Style.px(48)
@@ -182,7 +192,8 @@ Item {
             QuietButton {
                 visible: tab.follow && !tab.pinned && lines.count > 0
                 anchors { right: parent.right; bottom: parent.bottom; margins: Style.px(14) }
-                iconName: "arrow-left"
+                iconName: "chevron-right"
+                iconRotation: 90
                 text: qsTr("Jump to the end")
                 onClicked: { tab.pinned = true; lines.positionViewAtEnd() }
             }
@@ -219,13 +230,14 @@ Item {
             }
             QuietButton {
                 id: restartBtn
+                visible: tab.running
                 compact: footer.compact
                 iconName: "refresh"
-                text: tab.running ? qsTr("Restart") : qsTr("Play")
+                text: qsTr("Restart")
                 enabled: !tab.restartPending
                 onClicked: {
-                    if (tab.running) { tab.restartPending = true; Launcher.kill(tab.instanceId) }
-                    else Launcher.launch(tab.instanceId)
+                    tab.restartPending = true
+                    Launcher.kill(tab.instanceId)
                 }
             }
         }

@@ -22,6 +22,7 @@ Item {
         refresh()
     }
     Component.onCompleted: { if (Instances.filter !== "") Instances.filter = ""; refresh(); forceActiveFocus() }
+    StackView.onActivated: forceActiveFocus()
     Connections {
         target: Router
         function onSelectedIdChanged() { if (!page.current || page.current.instanceId !== Router.selectedId) page.refresh() }
@@ -36,6 +37,8 @@ Item {
 
     focus: true
     Keys.onPressed: (event) => {
+        if (!Launcher.onboardingDone || event.modifiers !== Qt.NoModifier) return
+        if (Overlay.overlay && Array.from(Overlay.overlay.children).some(c => c.visible && c.opacity > 0)) return
         if (event.key >= Qt.Key_1 && event.key <= Qt.Key_9) { select(event.key - Qt.Key_1); event.accepted = true }
         else if (event.key === Qt.Key_Right) { select(Math.min(Instances.count - 1, selectedIndex + 1)); event.accepted = true }
         else if (event.key === Qt.Key_Left) { select(Math.max(0, selectedIndex - 1)); event.accepted = true }
@@ -46,8 +49,8 @@ Item {
     ColumnLayout {
         id: hero
         visible: page.current !== null
-        anchors { left: parent.left; right: parent.right; bottom: actions.top
-                  leftMargin: Style.px(48); rightMargin: Style.px(48); bottomMargin: Style.px(24) }
+        anchors { left: parent.left; right: homeServers.visible ? homeServers.left : parent.right; bottom: actions.top
+                  leftMargin: Style.px(48); rightMargin: homeServers.visible ? Style.px(24) : Style.px(48); bottomMargin: Style.px(24) }
         spacing: Style.px(10)
 
         Txt {
@@ -88,8 +91,9 @@ Item {
                 elide: Text.ElideRight
             }
         }
-        RowLayout {
-            spacing: Style.px(28)
+        Flow {
+            Layout.fillWidth: true
+            spacing: Style.px(24)
             Txt { text: Fmt.versionLine(page.current); visible: text.length > 0; font.pixelSize: Style.fontLead }
             Txt { text: page.current ? Fmt.playTime(page.current.playTime) : ""; visible: text.length > 0; muted: true; font.pixelSize: Style.fontLead }
             Txt { text: page.current ? Fmt.lastPlayed(page.current.lastPlayed) : ""; visible: text.length > 0; muted: true; font.pixelSize: Style.fontLead }
@@ -107,23 +111,39 @@ Item {
     // Empty state
     ColumnLayout {
         visible: page.current === null
-        anchors { left: parent.left; verticalCenter: parent.verticalCenter; leftMargin: Style.px(48) }
-        spacing: Style.px(16)
+        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: Style.px(48); rightMargin: Style.px(48) }
+        spacing: Style.px(14)
         Text {
-            text: qsTr("Nothing to play yet")
+            text: qsTr("Welcome to Minecraft")
             color: Style.text
             font.family: Style.display
             font.pixelSize: Style.fontHero
             font.weight: Font.DemiBold
         }
         Txt {
-            text: qsTr("Create an instance: pick a Minecraft version, or install a modpack from Modrinth or CurseForge.")
-            muted: true
+            text: qsTr("Each instance keeps its own Minecraft version, mods, and worlds separate — so trying a modpack never breaks your other saves.")
+            color: Style.alpha(Style.text, 0.9)
             font.pixelSize: Style.fontLead
             wrapMode: Text.WordWrap
-            Layout.maximumWidth: Style.px(520)
+            Layout.maximumWidth: Style.px(560)
         }
-        PrimaryButton { text: qsTr("Create instance"); iconName: "plus"; onClicked: Router.open("create") }
+        RowLayout {
+            Layout.topMargin: Style.px(4)
+            spacing: Style.px(10)
+            PrimaryButton { text: qsTr("Create your first instance"); iconName: "plus"; onClicked: Router.open("create") }
+            QuietButton {
+                visible: !Accounts.current.name
+                text: qsTr("Sign in to Minecraft")
+                iconName: "user"
+                onClicked: Router.openAccounts()
+            }
+        }
+        Txt {
+            visible: !Accounts.current.name
+            muted: true
+            font.pixelSize: Style.fontSmall
+            text: qsTr("You'll also need a Microsoft or offline account before launching the game.")
+        }
     }
 
     // Actions — every button says what it does
@@ -134,18 +154,28 @@ Item {
                   leftMargin: Style.px(48); bottomMargin: Style.px(hotbarRow.visible ? 36 : 48) }
         spacing: Style.px(10)
 
-        PlayButton { instanceId: page.current ? page.current.instanceId : ""; Layout.preferredWidth: Style.px(220) }
-        ContinueButton { id: continueBtn; instanceId: page.current ? page.current.instanceId : ""; Layout.maximumWidth: Style.px(300) }
+        PlayButton {
+            instanceId: page.current ? page.current.instanceId : ""
+            Layout.preferredWidth: actions.compact ? Math.min(Style.px(200), Math.max(Style.px(136), actions.availableWidth - Style.px(268))) : Style.px(220)
+        }
+        ContinueButton {
+            id: continueBtn
+            instanceId: page.current ? page.current.instanceId : ""
+            iconOnly: actions.compact
+            Layout.maximumWidth: actions.compact ? continueBtn.implicitWidth : Style.px(300)
+        }
         QuietButton { compact: actions.compact; iconName: "cube"; text: qsTr("Mods"); onClicked: Router.openInstance(page.current.instanceId, "mods") }
         QuietButton { compact: actions.compact; iconName: "folder"; text: qsTr("Folder"); onClicked: Launcher.openInstanceFolder(page.current.instanceId) }
         QuietButton { compact: actions.compact; iconName: "sliders"; text: qsTr("Manage"); onClicked: Router.openInstance(page.current.instanceId, "overview") }
         FriendsHomeButton { id: friendsBtn; compact: actions.compact }
 
         // The secondary buttons fold to icons (labels become tooltips) when the full row wouldn't fit
+        readonly property real reserveRight: homeServers.visible ? (homeServers.width + Style.px(24)) : 0
+        readonly property real availableWidth: page.width - Style.px(96) - reserveRight
         readonly property real labelled: Style.px(220) + spacing * 5
                                          + (continueBtn.visible ? Math.min(Style.px(300), continueBtn.implicitWidth) : 0)
                                          + measure.implicitWidth
-        readonly property bool compact: labelled > page.width - Style.px(96)
+        readonly property bool compact: labelled > availableWidth
     }
     // Invisible ruler with the labelled buttons (an invisible item reports no size, so it is transparent instead)
     Row {
@@ -162,12 +192,21 @@ Item {
 
     // Servers of this instance (status, quick join), above the actions on the right
     HomeServers {
+        id: homeServers
         instanceId: page.current ? page.current.instanceId : ""
         anchors { right: parent.right; bottom: actions.bottom; rightMargin: Style.px(48) }
-        width: Math.min(parent.width * 0.38, Style.px(420))
+        width: Math.min(parent.width * 0.36, Style.px(400))
     }
 
     // Hotbar: quick switch between the 9 most recent instances
+    property int hotbarRev: 0
+    Connections {
+        target: Instances
+        function onCountChanged() { page.hotbarRev++ }
+        function onDataChanged() { page.hotbarRev++ }
+        function onModelReset() { page.hotbarRev++ }
+        function onLayoutChanged() { page.hotbarRev++ }
+    }
     Rectangle {
         id: hotbarRow
         visible: Style.showHotbar && Instances.count > 0
@@ -184,16 +223,17 @@ Item {
             anchors.centerIn: parent
             spacing: Style.px(6)
             Repeater {
-                model: Instances
+                model: Math.min(9, Instances.count)
                 delegate: HotbarSlot {
-                    visible: index < 9
+                    readonly property var inst: { page.hotbarRev; return Instances.get(index) }
+                    visible: !!inst
                     number: index + 1
-                    iconSource: model.icon
-                    tip: model.name
+                    iconSource: inst ? inst.icon : ""
+                    tip: inst ? inst.name : ""
                     selected: index === page.selectedIndex
-                    running: model.running || Launcher.launches[model.instanceId] !== undefined
+                    running: !!inst && (inst.running || Launcher.launches[inst.instanceId] !== undefined)
                     onClicked: page.select(index)
-                    onDoubleClicked: Launcher.launch(model.instanceId)
+                    onDoubleClicked: if (inst) Launcher.launch(inst.instanceId)
                 }
             }
             HotbarSlot {

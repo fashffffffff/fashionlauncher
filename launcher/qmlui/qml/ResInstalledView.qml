@@ -24,6 +24,7 @@ Item {
 
     // Opened from the pre-launch check ("Install Fabric API"): go straight to Find
     Component.onCompleted: if (view.kind === "mods" && Tools.hasPendingFind(view.instanceId)) Qt.callLater(view.findRequested)
+    onInstanceIdChanged: if (view.kind === "mods" && view.instanceId && Tools.hasPendingFind(view.instanceId)) Qt.callLater(view.findRequested)
 
     FileDialog {
         id: fileDialog
@@ -93,7 +94,7 @@ Item {
                 id: updateAllBtn
                 visible: installed.updateCount > 0 || installed.busy === "updating"
                 implicitHeight: Style.px(40)
-                implicitWidth: Style.px(150)
+                implicitWidth: Math.max(Style.px(150), implicitContentWidth + Style.px(40))
                 text: installed.busy === "updating" ? qsTr("Updating…") : qsTr("Update all (%1)").arg(installed.updateCount)
                 iconName: "export"
                 enabled: installed.busy === ""
@@ -154,7 +155,15 @@ Item {
                 delegate: ResInstalledRow {
                     width: ListView.view.width
                     onToggled: (on) => installed.setItemEnabled(index, on)
-                    onRemoveRequested: installed.remove(index)
+                    onRemoveRequested: {
+                        const fileName = model.fileName
+                        confirmDeleteRes.ask(
+                            { title: qsTr("Delete “%1”?").arg(model.name),
+                              text: qsTr("Deletes this file from the instance folder."),
+                              buttons: [qsTr("Delete"), qsTr("Cancel")], tone: "danger" },
+                            i => { if (i === 0) installed.removeByFileName(fileName) }
+                        )
+                    }
                     onHomepageRequested: installed.openHomepage(index)
                 }
             }
@@ -210,8 +219,18 @@ Item {
         id: drop
         anchors.fill: parent
         keys: ["text/uri-list"]
-        onDropped: (d) => { if (d.hasUrls) { installed.addFiles(d.urls); d.acceptProposedAction() } }
+        onEntered: (d) => {
+            const re = view.kind === "mods" ? /\.(jar|zip|litemod)$/i : /\.zip$/i
+            d.accepted = d.hasUrls && d.urls.some(u => re.test(u.toString()))
+        }
+        onDropped: (d) => {
+            if (!d.hasUrls) return
+            const re = view.kind === "mods" ? /\.(jar|zip|litemod)$/i : /\.zip$/i
+            const filtered = d.urls.filter(u => re.test(u.toString()))
+            if (filtered.length > 0) { installed.addFiles(filtered); d.acceptProposedAction() }
+        }
     }
+    ConfirmDialog { id: confirmDeleteRes }
     Rectangle {
         anchors.fill: parent
         visible: drop.containsDrag

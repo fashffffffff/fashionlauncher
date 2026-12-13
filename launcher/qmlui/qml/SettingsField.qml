@@ -10,11 +10,19 @@ SettingsRow {
     property var validator: null
     signal committed(string value)
     Field {
+        id: field
         Layout.preferredWidth: sf.fieldWidth
         text: sf.value
         placeholderText: sf.placeholder
         validator: sf.validator
         Accessible.name: sf.label
-        onEditingFinished: if (acceptableInput && text !== sf.value) sf.committed(text)
+        onEditingFinished: {
+            if (acceptableInput && text !== sf.value) sf.committed(text)
+            text = Qt.binding(() => sf.value)
+        }
+        Connections {
+            target: sf
+            function onValueChanged() { if (!field.activeFocus) field.text = Qt.binding(() => sf.value) }
+        }
     }
 }

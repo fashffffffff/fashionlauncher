@@ -98,8 +98,12 @@ Item {
                 id: drop
                 anchors.fill: parent
                 keys: ["text/uri-list"]
+                onEntered: d => {
+                    d.accepted = d.hasUrls && d.urls.some(u => /\.(zip|mrpack)$/i.test(u.toString()))
+                }
                 onDropped: d => {
-                    if (d.hasUrls && d.urls.length > 0) { tab.source = d.urls[0].toString(); linkField.text = ""; d.accept() }
+                    const match = d.hasUrls ? d.urls.find(u => /\.(zip|mrpack)$/i.test(u.toString())) : null
+                    if (match) { tab.source = match.toString(); linkField.text = ""; d.accept() }
                 }
             }
             ColumnLayout {

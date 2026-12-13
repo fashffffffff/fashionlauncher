@@ -8,6 +8,7 @@ ColumnLayout {
     property var manifest: null
     property string mode: "server"          // "server" | "all"
     property var exclude: []
+    onManifestChanged: exclude = []
     readonly property bool includeClient: mode === "all"
     readonly property var mods: manifest && manifest.mods ? manifest.mods : []
     readonly property var shown: mods.filter(m => includeClient || m.side !== "client")
@@ -45,6 +46,7 @@ ColumnLayout {
                     const ex = opts.exclude.filter(x => x !== modelData.id)
                     if (!checked) ex.push(modelData.id)
                     opts.exclude = ex
+                    checked = Qt.binding(() => opts.exclude.indexOf(modelData.id) < 0)
                 }
             }
         }

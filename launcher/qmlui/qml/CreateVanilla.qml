@@ -145,6 +145,19 @@ Item {
                 onPicked: v => tab.loader = v
             }
             Txt {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                muted: true
+                font.pixelSize: Style.fontSmall
+                text: ({
+                    "": qsTr("Pure Minecraft with no mods."),
+                    "fabric": qsTr("Fast, lightweight, and popular for modern & optimization mods."),
+                    "quilt": qsTr("Fabric-compatible loader with extra community features."),
+                    "forge": qsTr("Classic mod loader required by many large modpacks."),
+                    "neoforge": qsTr("Modern successor to Forge for newer Minecraft versions.")
+                })[tab.loader] || ""
+            }
+            Txt {
                 visible: tab.loader.length > 0
                 text: qsTr("%1 version").arg(Creator.loaderName)
                 font.weight: Font.Medium

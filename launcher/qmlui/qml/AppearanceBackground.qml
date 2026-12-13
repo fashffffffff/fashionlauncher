@@ -91,6 +91,10 @@ ColumnLayout {
             from: ts.from; to: ts.to; stepSize: ts.stepSize
             value: ts.value
             onMoved: ts.moved(value)
+            Connections {
+                target: ts
+                function onValueChanged() { if (!sl.pressed) sl.value = Qt.binding(() => ts.value) }
+            }
             Accessible.name: ts.label
             background: Rectangle {
                 x: sl.leftPadding; y: sl.topPadding + sl.availableHeight / 2 - height / 2
@@ -271,7 +275,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 value: bg.filter
                 options: [{ value: "all", label: qsTr("All") }, { value: "minecraft", label: qsTr("Landscapes") },
-                          { value: "anime", label: qsTr("Anime") }, { value: "mine", label: qsTr("Mine") }]
+                          { value: "anime", label: qsTr("Anime") }, { value: "mine", label: qsTr("My uploads") }]
                 onPicked: (v) => bg.filter = v
             }
         }
@@ -289,15 +293,16 @@ ColumnLayout {
             spacing: Style.px(10)
             readonly property int columns: bg.width > Style.px(420) ? 3 : 2
             readonly property real tileWidth: Math.floor((bg.width - (columns - 1) * spacing) / columns)
+            readonly property var shownItems: {
+                const mine = Backgrounds.userMedia
+                    .filter(m => bg.mode !== "slideshow" || m.kind === "image")
+                    .map(m => ({ kind: m.kind, value: m.file, url: m.url, title: m.file, tags: ["mine"] }))
+                const walls = Backgrounds.wallpapers.map(w => ({ kind: "wallpaper", value: w.id, url: w.url, title: w.title, tags: w.tags }))
+                return mine.concat(walls).filter(t => bg.filter === "all" || t.tags.indexOf(bg.filter) >= 0)
+            }
 
             Repeater {
-                model: {
-                    const mine = Backgrounds.userMedia
-                        .filter(m => bg.mode !== "slideshow" || m.kind === "image")
-                        .map(m => ({ kind: m.kind, value: m.file, url: m.url, title: m.file, tags: ["mine"] }))
-                    const walls = Backgrounds.wallpapers.map(w => ({ kind: "wallpaper", value: w.id, url: w.url, title: w.title, tags: w.tags }))
-                    return mine.concat(walls).filter(t => bg.filter === "all" || t.tags.indexOf(bg.filter) >= 0)
-                }
+                model: grid.shownItems
                 delegate: BgThumb {
                     width: grid.tileWidth
                     height: Math.round(grid.tileWidth * 9 / 16)
@@ -307,14 +312,26 @@ ColumnLayout {
                     removable: modelData.kind !== "wallpaper"
                     selected: bg.isSelected(modelData)
                     onClicked: bg.choose(modelData)
-                    onRemoveRequested: Backgrounds.removeUserFile(modelData.value)
+                    onRemoveRequested: {
+                        const victim = modelData.value
+                        confirmBg.ask(
+                            { title: qsTr("Delete “%1”?").arg(modelData.title),
+                              text: qsTr("This removes your file from the backgrounds folder."),
+                              buttons: [qsTr("Delete"), qsTr("Cancel")], tone: "danger" },
+                            i => { if (i === 0) Backgrounds.removeUserFile(victim) }
+                        )
+                    }
                 }
             }
         }
         Txt {
-            visible: Backgrounds.wallpapers.length === 0 && Backgrounds.userMedia.length === 0
-            text: qsTr("No pictures yet. Add your own image or video.")
+            visible: grid.shownItems.length === 0
+            text: bg.filter === "mine"
+                ? qsTr("No custom pictures or videos yet. Click “Add image…” or “Add video…” above.")
+                : qsTr("No pictures yet. Add your own image or video.")
             muted: true
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
         }
     }
 
@@ -410,4 +427,5 @@ ColumnLayout {
         nameFilters: [qsTr("Videos (*.mp4 *.webm *.mov *.m4v)")]
         onAccepted: bg.importAndUse(selectedFile, "video")
     }
+    ConfirmDialog { id: confirmBg }
 }

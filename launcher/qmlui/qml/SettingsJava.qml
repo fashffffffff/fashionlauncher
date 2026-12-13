@@ -13,6 +13,7 @@ SettingsSection {
     readonly property bool global: instanceId.length === 0
     readonly property string javaPath: val("JavaPath") || ""
     property var testResult: null     // { ok, title, details }
+    property bool advancedOpen: !global
 
     Component.onCompleted: if (Settings.javaInstalls.length === 0) Settings.scanJava()
     Connections {
@@ -36,47 +37,91 @@ SettingsSection {
         checked: js.val("AutomaticJavaDownload") === true
         onToggled: (on) => js.put("AutomaticJavaDownload", on)
     }
+    SettingsNote {
+        visible: js.global && js.val("AutomaticJavaSwitch") === true && js.val("AutomaticJavaDownload") === true
+        kind: "info"
+        text: qsTr("Java will be downloaded automatically when you start the game — no manual setup needed.")
+    }
 
-    // the Java path
     ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.px(8)
-        Txt { text: js.global ? qsTr("Default Java") : qsTr("Java for this instance") }
+        spacing: Style.px(6)
+        Txt { text: qsTr("Performance preset") }
         Txt {
             Layout.fillWidth: true
-            visible: js.global
-            text: qsTr("Used by instances that don't choose their own.")
+            text: qsTr("Ready-made Java settings. “Balanced” suits most players; “Smooth” cuts stutters on strong computers with Java 21 or newer.")
             muted: true; wrapMode: Text.WordWrap; font.pixelSize: Style.fontSmall
         }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Style.px(8)
-            Field {
-                id: pathField
-                Layout.fillWidth: true
-                text: js.javaPath
-                placeholderText: qsTr("Path to the java executable")
-                font.family: "Menlo"
-                font.pixelSize: Style.fontSmall
-                Accessible.name: qsTr("Java path")
-                onEditingFinished: if (text !== js.javaPath) { js.put("JavaPath", text); js.testResult = null }
-            }
-            QuietButton { iconName: "folder"; text: qsTr("Browse…"); onClicked: javaDialog.open() }
-            QuietButton {
-                iconName: "check"
-                text: Settings.javaTesting ? qsTr("Testing…") : qsTr("Test")
-                enabled: !Settings.javaTesting && js.javaPath.length > 0
-                onClicked: {
-                    js.testResult = null
-                    Settings.testJava(js.javaPath, js.val("JvmArgs") || "", js.val("MinMemAlloc"), js.val("MaxMemAlloc"), js.val("PermGen"))
-                }
-            }
-        }
-        SettingsNote {
-            text: js.testResult ? js.testResult.title + (js.testResult.details ? " — " + js.testResult.details : "") : ""
-            kind: js.testResult && !js.testResult.ok ? "danger" : "info"
+        SettingsSegmented {
+            readonly property string current: JP.idFor(js.val("JvmArgs"))
+            value: current
+            options: [{ value: "balanced", label: qsTr("Balanced") }, { value: "smooth", label: qsTr("Smooth") },
+                      { value: "lowend", label: qsTr("Weak computer") }, { value: "none", label: qsTr("Java defaults") }]
+                     .concat(current === "custom" ? [{ value: "custom", label: qsTr("Custom") }] : [])
+            onPicked: (v) => { if (v !== "custom") { js.put("JvmArgs", JP.argsFor(v)); argsField.text = JP.argsFor(v) } }
         }
     }
+
+    QuietButton {
+        visible: js.global
+        plain: true
+        iconName: "chevron-right"
+        text: js.advancedOpen ? qsTr("Hide manual Java settings") : qsTr("Manual Java path & arguments (Advanced)")
+        onClicked: js.advancedOpen = !js.advancedOpen
+    }
+
+    ColumnLayout {
+        visible: js.advancedOpen
+        Layout.fillWidth: true
+        spacing: Style.px(14)
+
+        // the Java path
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Style.px(8)
+            Txt { text: js.global ? qsTr("Default Java") : qsTr("Java for this instance") }
+            Txt {
+                Layout.fillWidth: true
+                visible: js.global
+                text: qsTr("Used by instances that don't choose their own.")
+                muted: true; wrapMode: Text.WordWrap; font.pixelSize: Style.fontSmall
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Style.px(8)
+                Field {
+                    id: pathField
+                    Layout.fillWidth: true
+                    text: js.javaPath
+                    placeholderText: qsTr("Path to the java executable")
+                    font.family: Style.mono
+                    font.pixelSize: Style.fontSmall
+                    Accessible.name: qsTr("Java path")
+                    onEditingFinished: {
+                        if (text !== js.javaPath) { js.put("JavaPath", text); js.testResult = null }
+                        text = Qt.binding(() => js.javaPath)
+                    }
+                    Connections {
+                        target: js
+                        function onJavaPathChanged() { if (!pathField.activeFocus) pathField.text = Qt.binding(() => js.javaPath) }
+                    }
+                }
+                QuietButton { iconName: "folder"; text: qsTr("Browse…"); onClicked: javaDialog.open() }
+                QuietButton {
+                    iconName: "check"
+                    text: Settings.javaTesting ? qsTr("Testing…") : qsTr("Test")
+                    enabled: !Settings.javaTesting && js.javaPath.length > 0
+                    onClicked: {
+                        js.testResult = null
+                        Settings.testJava(js.javaPath, js.val("JvmArgs") || "", js.val("MinMemAlloc"), js.val("MaxMemAlloc"), js.val("PermGen"))
+                    }
+                }
+            }
+            SettingsNote {
+                text: js.testResult ? js.testResult.title + (js.testResult.details ? " — " + js.testResult.details : "") : ""
+                kind: js.testResult && !js.testResult.ok ? "danger" : "info"
+            }
+        }
 
     // detected installs
     ColumnLayout {
@@ -169,6 +214,7 @@ SettingsSection {
     }
 
     SettingsSwitch {
+        visible: js.advancedOpen
         label: qsTr("Skip the Java compatibility check")
         description: qsTr("Launch even if this Java looks wrong for the Minecraft version. Only for troubleshooting.")
         checked: js.val("IgnoreJavaCompatibility") === true
@@ -176,23 +222,9 @@ SettingsSection {
     }
 
     ColumnLayout {
+        visible: js.advancedOpen
         Layout.fillWidth: true
         spacing: Style.px(6)
-        Txt { text: qsTr("Performance preset") }
-        Txt {
-            Layout.fillWidth: true
-            text: qsTr("Ready-made Java settings. “Balanced” suits most players; “Smooth” cuts stutters on strong computers with Java 21 or newer.")
-            muted: true; wrapMode: Text.WordWrap; font.pixelSize: Style.fontSmall
-        }
-        SettingsSegmented {
-            readonly property string current: JP.idFor(js.val("JvmArgs"))
-            value: current
-            options: [{ value: "balanced", label: qsTr("Balanced") }, { value: "smooth", label: qsTr("Smooth") },
-                      { value: "lowend", label: qsTr("Weak computer") }, { value: "none", label: qsTr("Java defaults") }]
-                     .concat(current === "custom" ? [{ value: "custom", label: qsTr("Custom") }] : [])
-            onPicked: (v) => { if (v !== "custom") { js.put("JvmArgs", JP.argsFor(v)); argsField.text = JP.argsFor(v) } }
-        }
-        Item { Layout.preferredHeight: Style.px(6) }
         Txt { text: qsTr("Extra Java arguments") }
         Txt {
             Layout.fillWidth: true
@@ -204,13 +236,14 @@ SettingsSection {
             Layout.fillWidth: true
             text: js.val("JvmArgs") || ""
             placeholderText: qsTr("For example: -XX:+UseG1GC")
-            font.family: "Menlo"
+            font.family: Style.mono
             font.pixelSize: Style.fontSmall
             Accessible.name: qsTr("Extra Java arguments")
             onEditingFinished: if (text !== (js.val("JvmArgs") || "")) js.put("JvmArgs", text)
         }
         SettingsNote { text: Settings.jvmArgsProblem(argsField.text); kind: "warn" }
     }
+    } // end advancedOpen wrapper
 
     FileDialog {
         id: javaDialog

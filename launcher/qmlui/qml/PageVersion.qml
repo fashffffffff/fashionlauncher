@@ -43,6 +43,7 @@ Item {
             mcVersion: page.info.mc || ""
             loader: page.info.loader || ""
             loaderVersion: page.info.loaderVersion || ""
+            Component.onCompleted: if (page.info.loaderVersion) loaderVersion = page.info.loaderVersion
             function loaderLabel(key) { const o = loaderOptions.find(x => x.value === key); return o ? o.label : key }
         }
 

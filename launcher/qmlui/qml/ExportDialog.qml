@@ -108,7 +108,7 @@ ModalCard {
                 from: 512; to: 65536; stepSize: 512
                 editable: true
                 textFromValue: (v) => qsTr("%1 MB").arg(v)
-                valueFromText: (t) => parseInt(t)
+                valueFromText: (t) => { const n = parseInt(t); return isNaN(n) ? ram.value : n }
             }
         }
     }
@@ -181,7 +181,7 @@ ModalCard {
             text: qsTr("Export…"); iconName: "export"; implicitHeight: Style.px(40)
             enabled: !dlg.defaults.problem && !InstanceActions.job.active
             onClicked: {
-                saveDialog.selectedFile = "file://" + InstanceActions.exportFileName(dlg.instanceId, dlg.format, packName.text)
+                saveDialog.selectedFile = Launcher.fileUrl(InstanceActions.exportFileName(dlg.instanceId, dlg.format, packName.text))
                 saveDialog.open()
             }
         }

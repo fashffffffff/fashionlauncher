@@ -60,7 +60,10 @@ Item {
             }
             ResPicker {
                 label: qsTr("Sort")
-                options: results.sortOptions.map((o, i) => ({ value: String(i), label: o.label.replace(/^Sort by /, "") }))
+                options: results.sortOptions.map((o, i) => {
+                    const s = o.label.replace(/^(?:Sort by|Сортировать по|Упорядочить по)\s+/i, "")
+                    return { value: String(i), label: s.length ? s.charAt(0).toUpperCase() + s.slice(1) : s }
+                })
                 value: String(results.sortIndex)
                 onPicked: (v) => results.sortIndex = parseInt(v)
             }
@@ -105,16 +108,25 @@ Item {
         Rectangle {
             visible: view.kind === "mods" && !results.hasModLoader && view.instanceId.length > 0
             Layout.fillWidth: true
-            implicitHeight: warn.implicitHeight + Style.px(20)
+            implicitHeight: warnRow.implicitHeight + Style.px(20)
             radius: Style.radius
             color: Style.alpha(Style.danger, 0.12)
             border.width: 1
             border.color: Style.alpha(Style.danger, 0.4)
-            Txt {
-                id: warn
+            RowLayout {
+                id: warnRow
                 anchors { fill: parent; margins: Style.px(10) }
-                wrapMode: Text.WordWrap
-                text: qsTr("This instance has no mod loader, so mods won't run. Install Fabric, Quilt, Forge or NeoForge in the instance's version settings.")
+                spacing: Style.px(12)
+                Txt {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: qsTr("This instance has no mod loader, so mods won't run. Install one first — Fabric works for most modern mods.")
+                }
+                QuietButton {
+                    text: qsTr("Install mod loader…")
+                    iconName: "plus"
+                    onClicked: Router.open("version", { instanceId: view.instanceId })
+                }
             }
         }
 

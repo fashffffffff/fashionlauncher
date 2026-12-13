@@ -8,22 +8,30 @@ Popup {
     property var item: ({})
     readonly property string installedAs: Gallery.installed[item.id] || ""
     readonly property bool isTheme: item.type === "theme"
-    readonly property bool inUse: installedAs.length > 0 && (isTheme ? Theme.themeId === installedAs : Style.bgCfg.image === installedAs)
+    readonly property bool inUse: installedAs.length > 0 && (isTheme ? Theme.themeId === installedAs
+                                                               : item.video ? (Style.bgCfg.mode === "video" && Style.bgCfg.video === installedAs)
+                                                                            : Style.bgCfg.image === installedAs)
     readonly property bool busy: Gallery.busyId === item.id
     signal install()
     signal use()
 
     parent: Overlay.overlay
-    x: (parent.width - width) / 2
-    y: (parent.height - height) / 2
-    width: Math.min(parent.width - Style.px(80), Style.px(760))
+    anchors.centerIn: parent
+    width: Math.min(parent ? parent.width - Style.px(80) : Style.px(760), Style.px(760))
+    height: Math.min(detContent.implicitHeight + Style.px(40), parent ? parent.height - Style.px(48) : Style.px(720))
     modal: true
+    focus: true
     padding: Style.px(20)
     background: Rectangle { radius: Style.radius + Style.px(4); color: Style.surface; border.width: 1; border.color: Style.line }
     Overlay.modal: Rectangle { color: Style.alpha(Style.scrim, 0.6) }
 
-    contentItem: ColumnLayout {
-        spacing: Style.px(14)
+    contentItem: ScrollView {
+        contentWidth: availableWidth
+        clip: true
+        ColumnLayout {
+            id: detContent
+            width: parent.width
+            spacing: Style.px(14)
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: width * 9 / 16
@@ -129,6 +137,7 @@ Popup {
                 enabled: Gallery.busyId.length === 0
                 onClicked: det.install()
             }
+        }
         }
     }
 }

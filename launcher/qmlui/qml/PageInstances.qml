@@ -34,7 +34,7 @@ Item {
             Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
             Field {
                 id: search
-                visible: Router.instancesTab !== "stats"
+                visible: Router.instancesTab !== "stats" && Instances.count > 0
                 iconName: "search"
                 placeholderText: qsTr("Search instances")
                 // gives way first, so the header never pushes the grid wider than the page
@@ -61,6 +61,7 @@ Item {
 
                 // Sort and group filter
                 RowLayout {
+                    visible: Instances.count > 0
                     Layout.fillWidth: true
                     spacing: Style.px(10)
                     Txt { text: qsTr("Sort"); muted: true }
@@ -165,46 +166,22 @@ Item {
                                 border.width: tile.visualFocus ? 2 : 1
                                 border.color: tile.visualFocus ? Style.accent : Style.panelBorder
 
-                                // Cover strip: the pack's picture or the newest screenshot, cropped and darkened a little.
-                                // Pictures are decoded at card size; the strip is clipped to the card's rounded top.
-                                Item {
+                                // Cover strip: the pack's picture or the newest screenshot, cropped cleanly.
+                                Rectangle {
                                     id: strip
                                     visible: grid.covers
                                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
                                     height: grid.coverHeight
-                                    layer.enabled: visible
-                                    layer.effect: MultiEffect {
-                                        maskEnabled: true
-                                        maskSource: stripMask
-                                        maskThresholdMin: 0.5
-                                        maskSpreadAtMin: 1.0
-                                    }
-                                    // No picture yet: a quiet pattern of the instance's own icon, staggered like bricks,
-                                    // so every card keeps its own colours instead of a generic wash.
+                                    radius: Math.max(0, Style.radius - 1)
+                                    clip: true
+                                    color: Style.surfaceHi
+                                    // Subtle accent wash when there is no cover image yet
                                     Rectangle {
-                                        id: pattern
                                         anchors.fill: parent
-                                        color: Style.surfaceHi
                                         visible: coverImg.status !== Image.Ready
-                                        clip: true
-                                        readonly property real cell: Style.px(30)
-                                        readonly property real gap: Style.px(16)
-                                        Repeater {
-                                            model: pattern.visible ? Math.ceil(pattern.width / (pattern.cell + pattern.gap) + 1) * 3 : 0
-                                            delegate: Image {
-                                                required property int index
-                                                readonly property int perRow: Math.ceil(pattern.width / (pattern.cell + pattern.gap) + 1)
-                                                readonly property int row: Math.floor(index / perRow)
-                                                readonly property int col: index % perRow
-                                                x: col * (pattern.cell + pattern.gap) - (row % 2 ? (pattern.cell + pattern.gap) / 2 : 0) + Style.px(8)
-                                                y: row * (pattern.cell + Style.px(6)) - Style.px(8)
-                                                width: pattern.cell
-                                                height: pattern.cell
-                                                source: model.icon
-                                                sourceSize: Qt.size(64, 64)
-                                                smooth: false
-                                                opacity: 0.32
-                                            }
+                                        gradient: Gradient {
+                                            GradientStop { position: 0; color: Style.alpha(Style.accent, 0.22) }
+                                            GradientStop { position: 1; color: Style.alpha(Style.surfaceHi, 0.95) }
                                         }
                                     }
                                     Image {
@@ -223,18 +200,10 @@ Item {
                                     Rectangle {
                                         anchors.fill: parent
                                         gradient: Gradient {
-                                            GradientStop { position: 0; color: Style.alpha(Style.scrim, 0.08) }
-                                            GradientStop { position: 1; color: Style.alpha(Style.scrim, 0.45) }
+                                            GradientStop { position: 0; color: Style.alpha(Style.scrim, 0.06) }
+                                            GradientStop { position: 1; color: Style.alpha(Style.scrim, 0.42) }
                                         }
                                     }
-                                }
-                                Item {
-                                    id: stripMask
-                                    anchors.fill: strip
-                                    visible: false
-                                    layer.enabled: grid.covers
-                                    // Rounded on top, square at the bottom.
-                                    Rectangle { anchors.fill: parent; anchors.bottomMargin: -Style.radius; radius: Style.radius - 1 }
                                 }
                             }
                             contentItem: RowLayout {
@@ -256,6 +225,7 @@ Item {
                                         text: job > -2 ? (job >= 0 ? Math.round(job * 100) + "% · " : "") + Tasks.instanceStatus(model.instanceId)
                                                        : (Fmt.versionLine(model) || Fmt.playTime(model.playTime))
                                         color: job > -2 ? Style.accent : Style.textMuted
+                                        font.pixelSize: Style.fontSmall
                                         Layout.fillWidth: true
                                     }
                                 }
@@ -287,7 +257,11 @@ Item {
                                     const s = QuickPlay.support(model.instanceId)
                                     canQuickPlay = s.world || s.server
                                 }
-                                ThemedMenuItem { text: qsTr("Play"); iconName: "play"; onTriggered: Launcher.launch(model.instanceId) }
+                                ThemedMenuItem {
+                                    text: Launcher.launches[model.instanceId] ? qsTr("Stop") : qsTr("Play")
+                                    iconName: Launcher.launches[model.instanceId] ? "stop" : "play"
+                                    onTriggered: Launcher.launches[model.instanceId] ? Launcher.kill(model.instanceId) : Launcher.launch(model.instanceId)
+                                }
                                 ThemedMenuItem {
                                     text: qsTr("Play world…")
                                     iconName: "world"
@@ -305,12 +279,34 @@ Item {
                         }
                     }
 
-                    Txt {
+                    ColumnLayout {
                         anchors.centerIn: parent
                         visible: grid.count === 0
-                        text: search.text.length > 0 ? qsTr("No instances match “%1”").arg(search.text) : qsTr("No instances yet. Create one to start playing.")
-                        muted: true
-                        font.pixelSize: Style.fontLead
+                        width: Math.min(parent.width - Style.px(48), Style.px(460))
+                        spacing: Style.px(12)
+                        Txt {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            text: search.text.length > 0 ? qsTr("No instances match “%1”").arg(search.text)
+                                : view.group.length > 0 ? qsTr("No instances in this group.")
+                                : qsTr("No instances yet. Create one to start playing.")
+                            muted: true
+                            font.pixelSize: Style.fontLead
+                        }
+                        PrimaryButton {
+                            visible: search.text.length === 0 && view.group.length === 0
+                            Layout.alignment: Qt.AlignHCenter
+                            iconName: "plus"
+                            text: qsTr("Create instance")
+                            onClicked: Router.open("create")
+                        }
+                        QuietButton {
+                            visible: search.text.length === 0 && view.group.length > 0
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("Show all")
+                            onClicked: view.group = ""
+                        }
                     }
                 }
             }

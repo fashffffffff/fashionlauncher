@@ -38,6 +38,7 @@ Item {
 
         // One header row: back, title, what to look for, where to install — the rest is results
         RowLayout {
+            id: headerRow
             Layout.fillWidth: true
             spacing: Style.px(12)
             QuietButton {
@@ -51,8 +52,12 @@ Item {
                 text: page.fromInstance ? RF.findLabel(page.kind) : qsTr("Browse mods")
                 color: Style.text
                 font.family: Style.display
-                font.pixelSize: page.fromInstance ? Style.fontTitle : Style.px(32)
+                font.pixelSize: page.fromInstance ? Style.fontTitle : Style.px(28)
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Style.px(20)
                 font.weight: Font.DemiBold
+                Layout.maximumWidth: Style.px(240)
+                elide: Text.ElideRight
             }
             ResSegmented {
                 visible: page.instanceOptions.length > 0 && !page.fromInstance
@@ -68,12 +73,15 @@ Item {
                 label: qsTr("Install into")
                 options: page.instanceOptions
                 value: page.instanceId
-                implicitWidth: Style.px(300)
+                Layout.fillWidth: true
+                Layout.minimumWidth: Style.px(160)
+                Layout.maximumWidth: Style.px(270)
                 onPicked: (v) => { page.instanceId = v; Router.selectedId = v }
             }
             QuietButton {
                 visible: page.instanceId.length > 0 && !page.fromInstance
                 text: qsTr("Open instance")
+                compact: headerRow.width < Style.px(960)
                 iconName: "chevron-right"
                 onClicked: Router.openInstance(page.instanceId, page.kind)
             }

@@ -8,13 +8,14 @@ QtObject {
     property string section: "home"
     property string selectedId: ""        // instance shown on Home
     property string instancesTab: "grid"  // Instances page: "grid" | "stats"
+    property string pendingJoinInvite: "" // friend invite waiting for Sharing.applied
     signal goRequested(string page)
     signal openRequested(string page, var params)
     signal backRequested()
     signal toastRequested(string message, bool isError)
     signal toastActionRequested(string message, string actionText, var action)
     signal gameOptionsRequested(var params)
-    signal accountsRequested()
+    signal accountsRequested(string mode)
     signal paletteRequested()
     signal quickPlayRequested(string instanceId)
 
@@ -26,7 +27,7 @@ QtObject {
     function toastAction(message, actionText, action) { toastActionRequested(message, actionText, action) }
     /// Copy game settings between instances: params { source, target } (target: id, "*" = all, "" = ask)
     function copyGameOptions(params) { gameOptionsRequested(params || {}) }
-    function openAccounts() { accountsRequested() }
+    function openAccounts(mode) { accountsRequested(mode || "list") }
     function openPalette() { paletteRequested() }
     /// "Play world…" picker of an instance (Quick Play)
     function pickQuickPlay(id) { quickPlayRequested(id) }

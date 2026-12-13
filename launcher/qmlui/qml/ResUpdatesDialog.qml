@@ -11,7 +11,8 @@ Popup {
 
     function show() { reload(); expanded = ({}); open() }
     function reload() { updates = model ? model.updateList() : [] }
-    function toggle(i) { const e = Object.assign({}, expanded); e[i] = !e[i]; expanded = e }
+    function keyFor(u) { return (u.name || "") + "|" + (u.provider || "") + "|" + (u.newVersion || "") }
+    function toggle(k) { const e = Object.assign({}, expanded); e[k] = !e[k]; expanded = e }
 
     Connections {
         target: dlg.model
@@ -59,7 +60,8 @@ Popup {
                 id: card
                 required property var modelData
                 required property int index
-                readonly property bool open: !!dlg.expanded[index]
+                readonly property string itemKey: dlg.keyFor(modelData)
+                readonly property bool open: !!dlg.expanded[itemKey]
                 width: ListView.view.width - Style.px(10)
                 height: col.implicitHeight + Style.px(20)
                 radius: Style.radius
@@ -135,7 +137,7 @@ Popup {
                 TapHandler {
                     // tap the header to open/close the changelog
                     enabled: true
-                    onTapped: (point) => { if (point.position.y < Style.px(56)) dlg.toggle(card.index) }
+                    onTapped: (point) => { if (point.position.y < Style.px(56)) dlg.toggle(card.itemKey) }
                 }
             }
         }
