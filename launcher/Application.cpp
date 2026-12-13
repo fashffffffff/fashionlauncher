@@ -1486,7 +1486,23 @@ void Application::performMainStartupAction()
 
     if (!m_urlsToImport.isEmpty()) {
         qDebug() << "<> Importing from url:" << m_urlsToImport;
-        showClassicWindow(false)->processURLs(m_urlsToImport);
+        const bool qmlMode = !m_settings->get("UseClassicUI").toBool() && !m_mainWindow;
+        if (qmlMode && m_urlsToImport.size() == 1 && m_urlsToImport.first().isLocalFile()) {
+            const QString localPath = m_urlsToImport.first().toLocalFile();
+            if (localPath.endsWith(".zip", Qt::CaseInsensitive) || localPath.endsWith(".mrpack", Qt::CaseInsensitive)) {
+                showMainWindow();
+                if (m_shell && m_shell->window()) {
+                    const QString arg = localPath.endsWith(".ffpack", Qt::CaseInsensitive)
+                                            ? QString("receive:%1").arg(localPath)
+                                            : QString("import:%1").arg(m_urlsToImport.first().toString());
+                    QMetaObject::invokeMethod(m_shell->window(), "showPage", Q_ARG(QVariant, arg));
+                }
+            } else {
+                showClassicWindow(false)->processURLs(m_urlsToImport);
+            }
+        } else {
+            showClassicWindow(false)->processURLs(m_urlsToImport);
+        }
     }
 }
 
@@ -1536,7 +1552,17 @@ void Application::messageReceived(const QByteArray& message)
             qWarning() << "Received" << command << "message without a zip path/URL.";
             return;
         }
-        showClassicWindow(false)->processURLs({ normalizeImportUrl(url) });
+        const QUrl parsed = normalizeImportUrl(url);
+        if (!m_settings->get("UseClassicUI").toBool() && !m_mainWindow && parsed.isLocalFile()
+            && (parsed.toLocalFile().endsWith(".zip", Qt::CaseInsensitive)
+                || parsed.toLocalFile().endsWith(".mrpack", Qt::CaseInsensitive))) {
+            showMainWindow();
+            if (m_shell && m_shell->window()) {
+                QMetaObject::invokeMethod(m_shell->window(), "showPage", Q_ARG(QVariant, QString("import:%1").arg(parsed.toString())));
+            }
+        } else {
+            showClassicWindow(false)->processURLs({ parsed });
+        }
     } else if (command == "launch") {
         QString id = received.args["id"];
         QString server = received.args["server"];
@@ -1625,6 +1651,9 @@ bool Application::launch(MinecraftInstance* instance,
             }
         }
         auto& controller = extras.controller;
+        if (controller) {
+            return false;
+        }
         controller = std::make_unique<LaunchController>();
         controller->setInstance(instance);
         controller->setLaunchMode(mode);
@@ -1660,8 +1689,7 @@ bool Application::kill(BaseInstance* instance, bool ask)
     }
     QMutexLocker locker(&m_instanceExtrasMutex);
     auto& extras = m_instanceExtras[instance->id()];
-    // NOTE: copy of the shared pointer keeps it alive
-    auto& controller = extras.controller;
+    QPointer<LaunchController> controller = extras.controller.get();
     locker.unlock();
     if (controller) {
         return ask ? controller->abort() : controller->abortWithoutAsking();
@@ -1817,6 +1845,9 @@ BlockedModsBridge* Application::qmlBlockedMods()
 
 void Application::unloadShellForGame()
 {
+    if (m_runningInstances <= 0) {
+        return;
+    }
     if (m_shell && m_shell->window()) {
         m_shellUnloadedForGame = true;
         m_shell->window()->close();

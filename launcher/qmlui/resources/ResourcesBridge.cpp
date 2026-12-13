@@ -32,9 +32,11 @@ class ResourceIconProvider : public QQuickImageProvider {
                 }
             }
         }
-        if (!pix.isNull() && requestedSize.isValid()) {
-            pix = pix.scaled(requestedSize, Qt::KeepAspectRatio, pix.width() < requestedSize.width() ? Qt::FastTransformation
-                                                                                                       : Qt::SmoothTransformation);
+        if (!pix.isNull() && (requestedSize.width() > 0 || requestedSize.height() > 0)) {
+            const QSize target(requestedSize.width() > 0 ? requestedSize.width() : pix.width(),
+                               requestedSize.height() > 0 ? requestedSize.height() : pix.height());
+            pix = pix.scaled(target, Qt::KeepAspectRatio,
+                             pix.width() < target.width() ? Qt::FastTransformation : Qt::SmoothTransformation);
         }
         if (size) {
             *size = pix.size();

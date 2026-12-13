@@ -29,6 +29,7 @@ set(TEST_SOURCES
     CrashRules_test.cpp
     BlockedModsMatch_test.cpp
     Upgrade_test.cpp
+    QmlUiHelpers_test.cpp
 )
 
 # NOTE(@getchoo): Very funny way of aliasing the Qt generated `main` test functions to respective filenames

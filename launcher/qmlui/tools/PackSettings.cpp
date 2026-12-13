@@ -152,10 +152,21 @@ QString writeIntoArchive(const QString& archivePath, const QJsonObject& settings
             return r.error();
         }
     }
-    QFile::remove(archivePath);
-    if (!QFile::rename(temp, archivePath)) {
+    const QString backup = archivePath + ".bak";
+    QFile::remove(backup);
+    const bool hadOriginal = QFileInfo::exists(archivePath);
+    if (hadOriginal && !QFile::rename(archivePath, backup)) {
+        QFile::remove(temp);
         return tr("Couldn't replace %1.").arg(archivePath);
     }
+    if (!QFile::rename(temp, archivePath)) {
+        if (hadOriginal) {
+            QFile::rename(backup, archivePath);
+        }
+        QFile::remove(temp);
+        return tr("Couldn't replace %1.").arg(archivePath);
+    }
+    QFile::remove(backup);
     return {};
 }
 

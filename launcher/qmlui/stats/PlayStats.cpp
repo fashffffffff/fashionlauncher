@@ -79,7 +79,7 @@ QList<Session> readLog(const QString& path)
         const auto o = QJsonDocument::fromJson(line).object();
         Session s;
         s.start = o.value("start").toInteger();
-        s.secs = o.value("secs").toInteger();
+        s.secs = std::min<qint64>(o.value("secs").toInteger(), kMaxSession);
         if (s.start <= 0 || s.secs <= 0) {
             continue;
         }
@@ -171,6 +171,9 @@ QList<QVariantMap> scanInstances(const QList<InstInfo>& insts)
                     continue;  // debug-*.log.gz duplicates the main log
                 }
                 day = QDate::fromString(m.captured(1), Qt::ISODate);
+                if (!day.isValid()) {
+                    continue;
+                }
             }
             const auto [first, last] = stampsOf(fi.absoluteFilePath(), gz);
             if (first < 0) {
@@ -208,7 +211,10 @@ QList<QVariantMap> scanInstances(const QList<InstInfo>& insts)
 void addToDays(QHash<QDate, qint64>& days, const Session& s)
 {
     QDateTime at = QDateTime::fromMSecsSinceEpoch(s.start);
-    qint64 left = s.secs;
+    if (!at.isValid()) {
+        return;
+    }
+    qint64 left = std::min<qint64>(s.secs, kMaxSession);
     while (left > 0) {
         const QDateTime nextMidnight(at.date().addDays(1), QTime(0, 0));
         const qint64 chunk = std::min(left, std::max<qint64>(1, at.secsTo(nextMidnight)));
@@ -240,7 +246,7 @@ PlayStats::PlayStats(QObject* parent) : QObject(parent) {}
 
 PlayStats* PlayStats::instance()
 {
-    static auto* self = new PlayStats();
+    static auto* self = new PlayStats(QCoreApplication::instance());
     return self;
 }
 

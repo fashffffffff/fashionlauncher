@@ -163,8 +163,9 @@ StorageScan::Input StorageBridge::gather(int logDays, bool includeScreenshots) c
             auto comp = profile->getComponent(size_t(c));
             auto meta = comp ? comp->getMeta() : nullptr;
             if (meta && !comp->getVersionFile() && QFile::exists(dataDir.absoluteFilePath("meta/" + meta->localFilename()))) {
-                auto load = meta->loadTask(Net::Mode::Offline);
-                load->start();
+                if (auto load = meta->loadTask(Net::Mode::Offline)) {
+                    load->start();
+                }
                 loadedAny = loadedAny || comp->getVersionFile();
             }
         }

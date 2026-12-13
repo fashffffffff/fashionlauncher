@@ -72,8 +72,8 @@ void BackgroundsBridge::requestCover(const QString& instanceId)
     QPointer<BackgroundsBridge> self(this);
     if (type == "modrinth") {
         auto* reply = apiGet("https://api.modrinth.com/v2/project/" + packId);
+        connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
         connect(reply, &QNetworkReply::finished, this, [self, reply, instanceId] {
-            reply->deleteLater();
             const auto gallery = QJsonDocument::fromJson(reply->readAll()).object().value("gallery").toArray();
             QString url;
             for (const auto& g : gallery) {
@@ -95,8 +95,8 @@ void BackgroundsBridge::requestCover(const QString& instanceId)
         });
     } else if (type == "flame" && !APPLICATION->getFlameAPIKey().isEmpty()) {
         auto* reply = apiGet("https://api.curseforge.com/v1/mods/" + packId, true);
+        connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
         connect(reply, &QNetworkReply::finished, this, [self, reply, instanceId] {
-            reply->deleteLater();
             const auto shots = QJsonDocument::fromJson(reply->readAll()).object().value("data").toObject().value("screenshots").toArray();
             const QString url = shots.isEmpty() ? QString() : shots.first().toObject().value("url").toString();
             if (self && !url.isEmpty()) {
@@ -111,8 +111,8 @@ void BackgroundsBridge::saveCover(const QString& instanceId, const QString& imag
     const QString path = coverPath(m_cacheDir, instanceId);
     QPointer<BackgroundsBridge> self(this);
     auto* reply = apiGet(imageUrl);
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, this, [self, reply, instanceId, path] {
-        reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             qWarning() << "Pack cover download failed:" << reply->url() << reply->errorString();
             return;

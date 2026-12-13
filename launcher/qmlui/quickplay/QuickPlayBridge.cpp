@@ -173,6 +173,13 @@ QuickPlayBridge::QuickPlayBridge(LauncherBridge* launcher, QObject* parent) : QO
     s_instance = this;
 }
 
+QuickPlayBridge::~QuickPlayBridge()
+{
+    if (s_instance == this) {
+        s_instance = nullptr;
+    }
+}
+
 QVariantMap QuickPlayBridge::support(const QString& id) const
 {
     const auto s = supportOf(findInstance(id));
@@ -202,6 +209,7 @@ QVariantList QuickPlayBridge::servers(const QString& id) const
         return out;
     }
     ServerListModel model;
+    model.setProperty("autoPing", false);
     model.setInstanceId(id);
     for (int row = 0; row < model.rowCount(); ++row) {
         const auto idx = model.index(row);

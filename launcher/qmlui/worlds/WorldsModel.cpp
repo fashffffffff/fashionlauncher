@@ -24,6 +24,13 @@ WorldsModel::WorldsModel(QObject* parent) : QIdentityProxyModel(parent)
     connect(this, &QAbstractItemModel::modelReset, this, emitCount);
 }
 
+WorldsModel::~WorldsModel()
+{
+    if (m_worlds) {
+        m_worlds->stopWatching();
+    }
+}
+
 void WorldsModel::setInstanceId(const QString& id)
 {
     if (id == m_instanceId) {
@@ -125,7 +132,11 @@ void WorldsModel::copySeed(int row) const
 bool WorldsModel::rename(int row, const QString& name)
 {
     World* world = worldAt(row);
-    return world && !name.trimmed().isEmpty() && world->rename(name.trimmed());
+    const bool ok = world && !name.trimmed().isEmpty() && world->rename(name.trimmed());
+    if (ok && m_worlds) {
+        m_worlds->update();
+    }
+    return ok;
 }
 
 void WorldsModel::runTask(std::unique_ptr<Task> task)
@@ -137,15 +148,19 @@ void WorldsModel::runTask(std::unique_ptr<Task> task)
     emit busyChanged();
     m_worlds->stopWatching();
     Task* raw = task.release();
+    connect(raw, &Task::finished, raw, &QObject::deleteLater);
     connect(raw, &Task::failed, this, &WorldsModel::failed);
-    connect(raw, &Task::finished, this, [this, raw] {
-        raw->deleteLater();
-        if (m_worlds) {
-            m_worlds->startWatching();
-            m_worlds->update();
+    QPointer<WorldList> wl = m_worlds;
+    QPointer<WorldsModel> self(this);
+    connect(raw, &Task::finished, wl ? static_cast<QObject*>(wl.data()) : static_cast<QObject*>(raw), [wl, self] {
+        if (wl) {
+            wl->startWatching();
+            wl->update();
         }
-        m_busy = false;
-        emit busyChanged();
+        if (self) {
+            self->m_busy = false;
+            emit self->busyChanged();
+        }
     });
     raw->start();
 }

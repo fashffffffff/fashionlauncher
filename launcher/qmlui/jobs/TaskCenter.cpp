@@ -15,7 +15,7 @@ TaskCenter::TaskCenter(QObject* parent) : QAbstractListModel(parent) {}
 
 void TaskCenter::track(const Task::Ptr& task, const QString& title, const QString& kind, const QString& instanceId, const QString& icon)
 {
-    if (!task || rowOf(task.get()) >= 0) {
+    if (!task || task->isFinished() || rowOf(task.get()) >= 0) {
         return;
     }
     Task* t = task.get();

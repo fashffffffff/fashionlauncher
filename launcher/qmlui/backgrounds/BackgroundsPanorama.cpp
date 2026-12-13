@@ -389,8 +389,9 @@ void BackgroundsBridge::installPanoramaMod(const QString& instanceId)
 
     // Try the mods one after another until one has a build for this loader and version.
     auto tryNext = std::make_shared<std::function<void(int)>>();
+    std::weak_ptr<std::function<void(int)>> weakTry = tryNext;
     QPointer<BackgroundsBridge> self(this);
-    *tryNext = [self, tryNext, instanceId, loaders, loader, mcVersion, modsDir](int i) {
+    *tryNext = [self, tryNext, weakTry, instanceId, loaders, loader, mcVersion, modsDir](int i) {
         if (!self) {
             return;
         }
@@ -401,8 +402,8 @@ void BackgroundsBridge::installPanoramaMod(const QString& instanceId)
             return;
         }
         auto* reply = self->apiGet(versionsUrl(kPanoramaMods[i], loaders, mcVersion));
-        connect(reply, &QNetworkReply::finished, self, [self, reply, tryNext, i, instanceId, loaders, mcVersion, modsDir] {
-            reply->deleteLater();
+        connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+        connect(reply, &QNetworkReply::finished, self, [self, reply, tryNext, weakTry, i, instanceId, loaders, mcVersion, modsDir] {
             const auto versions = QJsonDocument::fromJson(reply->readAll()).array();
             if (reply->error() != QNetworkReply::NoError && reply->error() != QNetworkReply::ContentNotFoundError) {
                 self->setCapture(instanceId, "error", tr("Couldn't reach Modrinth. Check your connection and try again."));
@@ -410,7 +411,9 @@ void BackgroundsBridge::installPanoramaMod(const QString& instanceId)
                 return;
             }
             if (versions.isEmpty()) {
-                (*tryNext)(i + 1);
+                if (auto fn = weakTry.lock(); fn && *fn) {
+                    (*fn)(i + 1);
+                }
                 return;
             }
             *tryNext = nullptr;
@@ -474,8 +477,8 @@ void BackgroundsBridge::installModVersion(const QString& instanceId,
         }
         const QByteArray sha1 = file.value("hashes").toMap().value("sha1").toByteArray();
         auto* reply = self->apiGet(file.value("url").toString());
+        connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
         connect(reply, &QNetworkReply::finished, self, [reply, path, sha1, job, finishOne] {
-            reply->deleteLater();
             const QByteArray data = reply->readAll();
             QSaveFile out(path);
             if (reply->error() != QNetworkReply::NoError ||
@@ -498,8 +501,8 @@ void BackgroundsBridge::installModVersion(const QString& instanceId,
         job->pending++;
         // Look the dependency up (slug to see whether it's installed, then a build for this version).
         auto* info = apiGet("https://api.modrinth.com/v2/project/" + project);
+        connect(info, &QNetworkReply::finished, info, &QObject::deleteLater);
         connect(info, &QNetworkReply::finished, this, [self, info, project, existing, loaders, mcVersion, job, download, finishOne] {
-            info->deleteLater();
             const QString depSlug = QJsonDocument::fromJson(info->readAll()).object().value("slug").toString();
             if (!depSlug.isEmpty() &&
                 std::any_of(existing.begin(), existing.end(), [&](const QString& f) { return f.toLower().startsWith(depSlug.toLower()); })) {
@@ -507,8 +510,8 @@ void BackgroundsBridge::installModVersion(const QString& instanceId,
                 return;
             }
             auto* vr = self->apiGet(versionsUrl(project, loaders, mcVersion));
+            connect(vr, &QNetworkReply::finished, vr, &QObject::deleteLater);
             connect(vr, &QNetworkReply::finished, self, [vr, job, download, finishOne] {
-                vr->deleteLater();
                 const auto list = QJsonDocument::fromJson(vr->readAll()).array();
                 if (list.isEmpty()) {
                     job->failed = true;

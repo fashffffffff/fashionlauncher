@@ -333,8 +333,7 @@ void SettingsBridge::testJava(const QString& path, const QString& jvmArgs, int m
             return;
         }
         const int perm = r.javaVersion.requiresPermGen() ? permGen : 0;
-        Q_UNUSED(minMem)
-        m_checker.reset(new JavaChecker(path, args, maxMem, maxMem, perm, 0));
+        m_checker.reset(new JavaChecker(path, args, minMem, maxMem, perm, 0));
         connect(m_checker.get(), &JavaChecker::checkFinished, this, [this](const JavaChecker::Result& r2) {
             if (r2.validity == JavaChecker::Result::Validity::Valid) {
                 QString details = tr("Java %1 by %2 (%3).").arg(r2.javaVersion.toString(), r2.javaVendor, r2.realPlatform);

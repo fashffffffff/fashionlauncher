@@ -20,10 +20,12 @@
  */
 namespace LauncherImport {
 
+/// Snapshot of this launcher's instance directories (call from GUI thread before spawning worker threads).
+QStringList ownInstanceDirs();
 /// Scans the default locations of every supported launcher.
-QVariantList detect();
+QVariantList detect(const QStringList& ownDirs = {});
 /// Scans a folder the user picked: an instances folder, a launcher's data folder, or one instance.
-QVariantList scanFolder(const QString& path);
+QVariantList scanFolder(const QString& path, const QStringList& ownDirs = {});
 
 /// A task that creates one instance from a found entry. link = share the game folder instead of copying it.
 InstanceTask* makeTask(const QVariantMap& entry, bool link);

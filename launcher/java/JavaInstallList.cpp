@@ -126,21 +126,21 @@ BaseVersionList::RoleList JavaInstallList::providesRoles() const
     return { VersionPointerRole, VersionIdRole, VersionRole, RecommendedRole, PathRole, CPUArchitectureRole };
 }
 
-void JavaInstallList::updateListData(QList<BaseVersion::Ptr> versions)
-{
-    beginResetModel();
-    m_vlist = versions;
-    sortVersions();
-    endResetModel();
-    m_status = Status::Done;
-    m_load_task.reset();
-}
-
 bool sortJavas(BaseVersion::Ptr left, BaseVersion::Ptr right)
 {
     auto rleft = std::dynamic_pointer_cast<JavaInstall>(right);
     auto rright = std::dynamic_pointer_cast<JavaInstall>(left);
     return (*rleft) > (*rright);
+}
+
+void JavaInstallList::updateListData(QList<BaseVersion::Ptr> versions)
+{
+    beginResetModel();
+    m_vlist = versions;
+    std::sort(m_vlist.begin(), m_vlist.end(), sortJavas);
+    endResetModel();
+    m_status = Status::Done;
+    m_load_task.reset();
 }
 
 void JavaInstallList::sortVersions()

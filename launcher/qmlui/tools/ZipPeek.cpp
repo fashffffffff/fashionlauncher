@@ -70,7 +70,8 @@ bool ZipPeek::open(QIODevice* device)
         cdSize = u64(rec.constData() + 40);
         cdOffset = u64(rec.constData() + 48);
     }
-    if (cdSize > 256ull * 1024 * 1024 || cdOffset + cdSize > static_cast<quint64>(fileSize) || !m_dev->seek(static_cast<qint64>(cdOffset))) {
+    if (cdSize > 256ull * 1024 * 1024 || cdOffset > static_cast<quint64>(fileSize) || cdSize > static_cast<quint64>(fileSize) - cdOffset
+        || !m_dev->seek(static_cast<qint64>(cdOffset))) {
         return false;
     }
     const QByteArray cd = m_dev->read(static_cast<qint64>(cdSize));

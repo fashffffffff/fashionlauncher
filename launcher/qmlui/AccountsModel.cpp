@@ -36,6 +36,11 @@ AccountsModel::AccountsModel(QObject* parent) : QIdentityProxyModel(parent)
     });
 }
 
+AccountsModel::~AccountsModel()
+{
+    cancelSignIn();
+}
+
 AccountList* AccountsModel::list() const
 {
     return APPLICATION->accounts();
@@ -51,6 +56,9 @@ QHash<int, QByteArray> AccountsModel::roleNames() const
 
 QString AccountsModel::faceUrl(const MinecraftAccountPtr& account) const
 {
+    if (!account || !account->accountData() || account->accountData()->minecraftProfile.skin.data.isEmpty()) {
+        return {};
+    }
     return QString("image://accountface/%1?r=%2").arg(account->internalId()).arg(m_faceRevision);
 }
 

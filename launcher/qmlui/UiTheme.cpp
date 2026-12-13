@@ -68,6 +68,14 @@ UiTheme::UiTheme(QObject* parent) : QObject(parent)
     apply(APPLICATION->settings()->get("QmlUiTheme").toString());
 }
 
+UiTheme::~UiTheme()
+{
+    if (m_saveTimer.isActive()) {
+        m_saveTimer.stop();
+        saveNow();
+    }
+}
+
 bool UiTheme::keepLayout() const
 {
     return APPLICATION->settings()->get("QmlThemeKeepLayout").toBool();
@@ -249,11 +257,16 @@ QJsonObject UiTheme::readTheme(const QString& path, QString* error) const
 
 QString UiTheme::pathForId(const QString& id) const
 {
+    auto safeName = [](const QString& name) {
+        return !name.isEmpty() && !name.startsWith('_') && !name.contains('/') && !name.contains('\\') && !name.contains("..");
+    };
     if (id.startsWith(kBuiltinPrefix)) {
-        return kBuiltinDir + "/" + id.mid(kBuiltinPrefix.size()) + ".json";
+        const QString name = id.mid(kBuiltinPrefix.size());
+        return safeName(name) ? (kBuiltinDir + "/" + name + ".json") : QString();
     }
     if (id.startsWith(kUserPrefix)) {
-        return FS::PathCombine(m_userDir, id.mid(kUserPrefix.size()) + ".json");
+        const QString name = id.mid(kUserPrefix.size());
+        return safeName(name) ? FS::PathCombine(m_userDir, name + ".json") : QString();
     }
     return {};
 }
@@ -302,6 +315,10 @@ void UiTheme::reloadThemes()
 
 void UiTheme::apply(const QString& requestedId)
 {
+    if (m_saveTimer.isActive()) {
+        m_saveTimer.stop();
+        saveNow();
+    }
     QString id = requestedId.isEmpty() ? kDefaultTheme : requestedId;
     QString error;
     auto theme = readTheme(pathForId(id), &error);
@@ -395,8 +412,9 @@ void UiTheme::rename(const QString& newName)
     }
     forkIfBuiltin();
     m_theme["name"] = newName.trimmed();
+    saveNow();
+    reloadThemes();
     rebuild();
-    scheduleSave();
 }
 
 bool UiTheme::remove(const QString& id)
@@ -420,8 +438,10 @@ void UiTheme::setBackgroundImage(const QUrl& file)
     }
     if (keepBackground()) {
         const QString target = FS::PathCombine(m_userDir, "_personal-bg." + QFileInfo(source).suffix());
-        QFile::remove(target);
-        QFile::copy(source, target);
+        if (QFileInfo(source) != QFileInfo(target)) {
+            QFile::remove(target);
+            QFile::copy(source, target);
+        }
         setToken("background", "image", QFileInfo(target).fileName());
         setToken("background", "mode", "image");
         return;
@@ -429,8 +449,10 @@ void UiTheme::setBackgroundImage(const QUrl& file)
     forkIfBuiltin();
     // Copy next to the theme so the theme folder stays self-contained and shareable.
     const QString target = FS::PathCombine(m_userDir, m_id.mid(kUserPrefix.size()) + "-bg." + QFileInfo(source).suffix());
-    QFile::remove(target);
-    QFile::copy(source, target);
+    if (QFileInfo(source) != QFileInfo(target)) {
+        QFile::remove(target);
+        QFile::copy(source, target);
+    }
     auto bg = m_theme.value("background").toObject();
     bg["image"] = QFileInfo(target).fileName();
     bg["mode"] = "image";
@@ -454,13 +476,18 @@ void UiTheme::saveNow()
     if (m_builtin) {
         return;
     }
+    const QString path = pathForId(m_id);
+    if (path.isEmpty()) {
+        return;
+    }
     m_selfWrite = true;
-    QFile f(pathForId(m_id));
+    QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         f.write(QJsonDocument(m_theme).toJson(QJsonDocument::Indented));
     }
     f.close();
-    m_selfWrite = false;
+    // QFileSystemWatcher notifications arrive asynchronously after write/close.
+    QTimer::singleShot(300, this, [this] { m_selfWrite = false; });
     // QFileSystemWatcher drops files that get replaced; re-add after our own write.
     m_watcher.addPath(f.fileName());
 }

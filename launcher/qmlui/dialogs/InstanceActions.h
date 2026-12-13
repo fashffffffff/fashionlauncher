@@ -33,8 +33,8 @@ class InstanceActions : public QObject {
     Q_INVOKABLE QString deleteProblem(const QString& id) const;
     /// Names of instances that link to this one's files
     Q_INVOKABLE QStringList linkedInstances(const QString& id) const;
-    /// Moves the instance to the trash (or deletes it where there is none). Returns true if it went to the trash.
-    Q_INVOKABLE bool remove(const QString& id);
+    /// Moves the instance to the trash (or deletes it where there is none). Returns "trashed", "deleted", or "" if rejected.
+    Q_INVOKABLE QString remove(const QString& id);
 
     Q_INVOKABLE QString iconKey(const QString& id) const;
     Q_INVOKABLE void setIcon(const QString& id, const QString& key);

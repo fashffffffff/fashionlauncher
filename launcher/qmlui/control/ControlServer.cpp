@@ -126,7 +126,7 @@ void afterScan(ResourceFolderModel* folder, QObject* context, std::function<void
         }
     };
     QObject::connect(folder, &ResourceFolderModel::updateFinished, context, finish, Qt::SingleShotConnection);
-    if (!folder->update() && !folder->empty()) {
+    if (!folder->update() && !folder->isUpdating()) {
         QTimer::singleShot(0, context, finish);  // already up to date
     }
     QTimer::singleShot(8000, context, finish);  // never hang on a scan that doesn't report back
@@ -135,7 +135,7 @@ void afterScan(ResourceFolderModel* folder, QObject* context, std::function<void
 /// Runs `then` once the metadata list is loaded (starting the load if needed), or after `timeoutMs`
 void whenLoaded(const Meta::VersionList::Ptr& list, QObject* context, std::function<void()> then, int timeoutMs = 60000)
 {
-    if (list->isLoaded()) {
+    if (!list || list->isLoaded()) {
         then();
         return;
     }
@@ -430,6 +430,9 @@ void ControlServer::listVersions(const QJsonObject& args, const Reply& reply)
     const int limit = qBound(1, args.value("limit").toInt(40), 500);
     auto list = APPLICATION->metadataIndex()->get("net.minecraft");
     auto respond = [list, snapshots, limit, reply] {
+        if (!list) {
+            return reply(QJsonArray(), QString("The version list could not be loaded"));
+        }
         auto versions = list->versions();
         std::sort(versions.begin(), versions.end(), [](const auto& a, const auto& b) { return a->time() > b->time(); });
         QJsonArray out;
@@ -467,6 +470,9 @@ void ControlServer::createInstance(const QJsonObject& args, const Reply& reply)
     auto loaderList = loader ? APPLICATION->metadataIndex()->get(loader->uid) : Meta::VersionList::Ptr();
 
     auto proceed = [this, mcList, loaderList, loader, mcVersion, wantedLoaderVersion, name, group, reply] {
+        if (!mcList) {
+            return reply({}, QString("The version list could not be loaded"));
+        }
         auto mc = mcList->getVersion(mcVersion);
         if (!mc || !mcList->versions().contains(mc)) {
             return reply({}, QString("Minecraft %1 is not in the version list").arg(mcVersion));
@@ -531,10 +537,12 @@ void ControlServer::createInstance(const QJsonObject& args, const Reply& reply)
         auto conn = std::make_shared<QMetaObject::Connection>();
         *conn = connect(APPLICATION->instances(), &InstanceList::instanceSelectRequest, this, [createdId](const QString& id) { *createdId = id; });
         auto wrapped = Task::Ptr(APPLICATION->instances()->wrapInstanceTask(task));
-        connect(wrapped.get(), &Task::finished, this, [wrapped, createdId, conn, reply] {
+        auto wrappedWeak = wrapped.toWeakRef();
+        connect(wrapped.get(), &Task::finished, this, [wrappedWeak, createdId, conn, reply] {
             QObject::disconnect(*conn);
-            if (!wrapped->wasSuccessful()) {
-                return reply({}, wrapped->failReason().isEmpty() ? QString("The instance could not be created") : wrapped->failReason());
+            auto w = wrappedWeak.lock();
+            if (!w || !w->wasSuccessful()) {
+                return reply({}, (!w || w->failReason().isEmpty()) ? QString("The instance could not be created") : w->failReason());
             }
             auto* inst = QmlResources::findInstance(*createdId);
             reply(inst ? QJsonValue(instanceSummary(inst)) : QJsonValue(QJsonObject{ { "id", *createdId } }), {});
@@ -572,6 +580,9 @@ void ControlServer::deleteInstance(MinecraftInstance* inst, const Reply& reply)
                                    : 1;
         if (answer != 0) {
             return reply(QJsonObject{ { "deleted", false }, { "reason", "the player kept it" } }, {});
+        }
+        if (auto* currentInst = QmlResources::findInstance(id); currentInst && currentInst->isRunning()) {
+            return reply({}, "Stop the game first");
         }
         const bool trashed = APPLICATION->instances()->trashInstance(id);
         if (!trashed) {
@@ -899,11 +910,11 @@ void ControlServer::getLog(MinecraftInstance* inst, const QJsonObject& args, con
 
 void ControlServer::diagnose(MinecraftInstance* inst, const Reply& reply)
 {
-    auto* doctor = CrashDoctor::instance();
-    if (!doctor->analyzeInstance(inst->id())) {
+    const QVariantMap rep = CrashDoctor::instance()->diagnoseInstance(inst->id());
+    if (rep.isEmpty()) {
         return reply({}, "There is no game log to look at yet");
     }
-    reply(QJsonObject::fromVariantMap(doctor->report()), {});
+    reply(QJsonObject::fromVariantMap(rep), {});
 }
 
 // ---- accounts ----------------------------------------------------------------------------------

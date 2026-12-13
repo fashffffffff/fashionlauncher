@@ -109,6 +109,10 @@ void JavaInstaller::loadMajors(const QString& uid, const QString& instanceId)
     }
     setLoading("majors");
     m_loadTask = list->getLoadTask();
+    if (!m_loadTask) {
+        setLoading({}, tr("Couldn't load the Java version list."));
+        return;
+    }
     connect(m_loadTask.get(), &Task::succeeded, this, [this, gen] {
         if (gen == m_generation) {
             setLoading({});
@@ -168,6 +172,10 @@ void JavaInstaller::loadBuilds(const QString& majorId)
     }
     setLoading("builds");
     m_loadTask = version->loadTask(Net::Mode::Online);
+    if (!m_loadTask) {
+        setLoading({}, tr("Couldn't load the builds."));
+        return;
+    }
     connect(m_loadTask.get(), &Task::succeeded, this, [this, gen] {
         if (gen == m_generation) {
             setLoading({});

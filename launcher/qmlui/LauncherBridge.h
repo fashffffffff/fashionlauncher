@@ -88,6 +88,7 @@ class LauncherBridge : public QObject {
     /// Follow a launch step's progress (e.g. downloads before the game starts) on the instance's Play button
     void trackStep(const QString& id, Task* task);
     Q_INVOKABLE void openUrl(const QString& url) const;
+    Q_INVOKABLE QUrl fileUrl(const QString& path) const;
 
    signals:
     void launchesChanged();

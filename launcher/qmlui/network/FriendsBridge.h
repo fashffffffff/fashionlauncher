@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
+#include <QSet>
 #include <QVariant>
 
 /**
@@ -40,6 +41,8 @@ class FriendsService : public QObject {
     QVariantMap m_state;
     QString m_error;
     int m_restarts = 0;
+    QSet<QString> m_watchedInstances;
+    QSet<QString> m_runningInstances;
 };
 
 /**

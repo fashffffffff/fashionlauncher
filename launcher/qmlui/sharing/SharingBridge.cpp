@@ -410,6 +410,7 @@ QVariantMap SharingBridge::createManifest(const QString& instanceId, const QVari
                           { "mc", info.value("mc") },
                           { "loader", info.value("loader") },
                           { "loaderVersion", info.value("loaderVersion") } };
+    auto downloadFailedCount = std::make_shared<int>(0);
     for (const auto& k : kKinds) {
         QVariantList items;
         for (const auto& v : scanned.value(k).toList()) {
@@ -431,6 +432,7 @@ QVariantMap SharingBridge::filterManifest(const QVariantMap& manifest, const QVa
     const bool includeClient = options.value("includeClient", true).toBool();
     const QStringList exclude = options.value("exclude").toStringList();
     QVariantMap out = manifest;
+    auto downloadFailedCount = std::make_shared<int>(0);
     for (const auto& k : kKinds) {
         QVariantList items;
         if (includeClient || k == "mods") {
@@ -464,6 +466,7 @@ void SharingBridge::analyze(const QString& instanceId)
     const auto scanned = scanInstance(instanceId, false);
 
     QStringList unknownHashes;
+    auto downloadFailedCount = std::make_shared<int>(0);
     for (const auto& k : kKinds) {
         for (const auto& v : scanned.value(k).toList()) {
             const auto m = v.toMap();
@@ -477,7 +480,8 @@ void SharingBridge::analyze(const QString& instanceId)
     auto fetchProjects = [this, instanceId] {
         const auto scannedNow = scanInstance(instanceId, false);
         QStringList ids;
-        for (const auto& k : kKinds) {
+        auto downloadFailedCount = std::make_shared<int>(0);
+    for (const auto& k : kKinds) {
             for (const auto& v : scannedNow.value(k).toList()) {
                 const auto m = v.toMap();
                 const QString id = m.value("projectId").toString();
@@ -632,6 +636,7 @@ QString SharingBridge::packLink(const QVariantMap& manifest) const
                      { "lv", manifest.value("loaderVersion").toString() },
                      { "c", manifest.value("includeClient", true).toBool() } };
     const QHash<QString, QString> shortKeys{ { "mods", "m" }, { "resourcepacks", "r" }, { "shaderpacks", "s" } };
+    auto downloadFailedCount = std::make_shared<int>(0);
     for (const auto& k : kKinds) {
         QJsonArray arr;
         for (const auto& v : manifest.value(k).toList()) {
@@ -675,6 +680,7 @@ QVariantMap SharingBridge::parseLink(const QString& text) const
                           { "loaderVersion", obj.value("lv").toString() },
                           { "includeClient", obj.value("c").toBool(true) } };
     const QHash<QString, QString> shortKeys{ { "mods", "m" }, { "resourcepacks", "r" }, { "shaderpacks", "s" } };
+    auto downloadFailedCount = std::make_shared<int>(0);
     for (const auto& k : kKinds) {
         QVariantList items;
         for (const auto& v : obj.value(shortKeys.value(k)).toArray()) {
@@ -797,6 +803,7 @@ void SharingBridge::resolveStep()
 {
     // Links carry only ids: look up download URLs, hashes and file names for everything that lacks them.
     QStringList modrinthIds, flameIds;
+    auto downloadFailedCount = std::make_shared<int>(0);
     for (const auto& k : kKinds) {
         for (const auto& v : m_manifest.value(k).toList()) {
             const auto m = v.toMap();
@@ -848,8 +855,8 @@ void SharingBridge::resolveStep()
             return;
         }
         const bool aborted = t->getState() == Task::State::AbortedByUser;
-        m_task.reset();
         if (aborted) {
+            m_task.reset();
             finishApply(QString());
             return;
         }
@@ -887,7 +894,8 @@ void SharingBridge::resolveStep()
                                                                                         { "versionNumber", file.value("displayName") } });
             }
         }
-        for (const auto& k : kKinds) {
+        auto downloadFailedCount = std::make_shared<int>(0);
+    for (const auto& k : kKinds) {
             QVariantList items;
             for (const auto& v : m_manifest.value(k).toList()) {
                 auto m = v.toMap();
@@ -903,6 +911,7 @@ void SharingBridge::resolveStep()
             }
             m_manifest[k] = items;
         }
+        m_task.reset();
         createStep();
     });
     job->start();
@@ -983,6 +992,7 @@ void SharingBridge::downloadStep()
     int queued = 0, upToDate = 0;
     QStringList local;
     auto oldFiles = std::make_shared<QStringList>();  // replaced files without metadata, removed after success
+    auto downloadFailedCount = std::make_shared<int>(0);
     for (const auto& k : kKinds) {
         ResourceFolderModel* model = k == "mods"            ? static_cast<ResourceFolderModel*>(inst->loaderModList())
                                      : k == "resourcepacks" ? static_cast<ResourceFolderModel*>(inst->resourcePackList())
@@ -1044,7 +1054,8 @@ void SharingBridge::downloadStep()
             }
             auto dl = makeShared<ResourceDownloadTask>(pack, ver, model);
             const QString name = pack->name;
-            connect(dl.get(), &Task::failed, this, [this, name](const QString& reason) {
+            connect(dl.get(), &Task::failed, this, [this, name, downloadFailedCount](const QString& reason) {
+                ++(*downloadFailedCount);
                 m_failed << QString("%1 (%2)").arg(name, reason.section('\n', 0, 0));
             });
             all->addTask(dl);
@@ -1061,7 +1072,7 @@ void SharingBridge::downloadStep()
     connect(all.get(), &Task::progress, this, [this](qint64 current, qint64 total) {
         setStatus(m_status, total > 0 ? 0.3 + 0.7 * qBound(0.0, static_cast<double>(current) / static_cast<double>(total), 1.0) : -1);
     });
-    connect(all.get(), &Task::finished, this, [this, t = all.get(), queued, oldFiles] {
+    connect(all.get(), &Task::finished, this, [this, t = all.get(), queued, downloadFailedCount, oldFiles] {
         if (m_task.get() != t) {
             return;
         }
@@ -1072,7 +1083,7 @@ void SharingBridge::downloadStep()
                 FS::deletePath(f);
             }
         }
-        m_result["added"] = queued - static_cast<int>(m_failed.size());
+        m_result["added"] = qMax(0, queued - *downloadFailedCount);
         finishApply(aborted ? tr("Stopped. Files downloaded so far were kept.") : QString());
     });
     all->start();

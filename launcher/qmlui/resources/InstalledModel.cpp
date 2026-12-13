@@ -7,6 +7,7 @@
 
 #include "Application.h"
 #include "DesktopServices.h"
+#include "InstanceList.h"
 #include "ResourceCommon.h"
 #include "ResourceDownloadTask.h"
 #include "qmlui/jobs/TaskCenter.h"
@@ -32,13 +33,16 @@ InstalledModel::InstalledModel(QObject* parent) : QSortFilterProxyModel(parent)
     connect(this, &QAbstractItemModel::rowsRemoved, this, &InstalledModel::countChanged);
     connect(this, &QAbstractItemModel::modelReset, this, &InstalledModel::countChanged);
     connect(this, &QAbstractItemModel::layoutChanged, this, &InstalledModel::countChanged);
+    connect(APPLICATION->instances(), &QAbstractItemModel::dataChanged, this, [this] {
+        if (!m_instanceId.isEmpty()) {
+            emit sourceChanged();
+        }
+    });
 }
 
 InstalledModel::~InstalledModel()
 {
-    if (m_task) {
-        m_task->disconnect(this);
-    }
+    cancel();
     detach();
 }
 
@@ -116,6 +120,11 @@ void InstalledModel::attach()
                 emit loadingChanged();
             }
             emit countChanged();
+        });
+        connect(m_folder, &QAbstractItemModel::modelReset, this, [this] {
+            if (m_busy == "checking") {
+                cancel();
+            }
         });
         m_folder->startWatching();
         m_folder->update();
@@ -253,11 +262,36 @@ void InstalledModel::remove(int row)
     }
     Resource* res = resourceAt(row);
     const QString name = res ? res->name() : QString();
+    const QString internalId = res ? res->internalId() : QString();
+    const QString hash = (res && res->metadata()) ? res->metadata()->hash : QString();
     const QModelIndex src = mapToSource(index(row, 0));
     if (m_folder->deleteResources({ src })) {
+        if (!internalId.isEmpty()) {
+            m_newVersionById.remove(internalId);
+        }
+        const auto oldSize = m_updates.size();
+        m_updates.erase(std::remove_if(m_updates.begin(), m_updates.end(),
+                                       [&](const auto& u) { return (!hash.isEmpty() && u.oldHash == hash) || u.name == name; }),
+                        m_updates.end());
+        if (m_updates.size() != oldSize) {
+            emit updatesChanged();
+        }
         emit message(tr("Removed “%1”").arg(name), false);
     } else {
         emit message(tr("Could not remove “%1”").arg(name), true);
+    }
+}
+
+void InstalledModel::removeByFileName(const QString& fileName)
+{
+    if (!m_folder || fileName.isEmpty()) {
+        return;
+    }
+    for (int row = 0; row < rowCount(); ++row) {
+        if (Resource* res = resourceAt(row); res && res->fileinfo().fileName() == fileName) {
+            remove(row);
+            return;
+        }
     }
 }
 
@@ -349,9 +383,21 @@ void InstalledModel::runTask(const Task::Ptr& task, std::function<void(bool ok, 
 
 void InstalledModel::cancel()
 {
+    const bool wasChecking = m_busy == "checking";
+    if (!m_busy.isEmpty()) {
+        setBusy("");
+    }
     if (m_task) {
         auto t = m_task;
+        auto buf = m_buffers;
+        t->disconnect(this);
+        // Keep the referenced lists alive until the aborted task actually finishes.
+        connect(t.get(), &Task::finished, t.get(), [buf] {});
+        m_task.reset();
         t->abort();
+    }
+    if (wasChecking) {
+        clearUpdates();
     }
 }
 
@@ -359,8 +405,7 @@ void InstalledModel::clearUpdates()
 {
     m_updates.clear();
     m_newVersionById.clear();
-    m_modrinthList.clear();
-    m_flameList.clear();
+    m_buffers = std::make_shared<CheckBuffers>();
     m_retryFlame.clear();
     m_modrinthCheck.reset();
     m_flameCheck.reset();
@@ -396,7 +441,8 @@ void InstalledModel::checkUpdates()
                 noMeta << res;
             }
         } else if (res->metadata()) {
-            (res->metadata()->provider == ModPlatform::ResourceProvider::FLAME ? m_flameList : m_modrinthList) << res;
+            (res->metadata()->provider == ModPlatform::ResourceProvider::FLAME ? m_buffers->flameList : m_buffers->modrinthList)
+                << res;
         }
     }
     if (noMeta.isEmpty()) {
@@ -407,7 +453,7 @@ void InstalledModel::checkUpdates()
     const QDir indexDir = m_folder->indexDir();
     auto seq = makeShared<SequentialTask>(tr("Looking for metadata"));
     auto mr = makeShared<EnsureMetadataTask>(noMeta, indexDir, ModPlatform::ResourceProvider::MODRINTH);
-    connect(mr.get(), &EnsureMetadataTask::metadataReady, this, [this](Resource* r) { m_modrinthList << r; });
+    connect(mr.get(), &EnsureMetadataTask::metadataReady, this, [this](Resource* r) { m_buffers->modrinthList << r; });
     connect(mr.get(), &EnsureMetadataTask::metadataFailed, this, [this](Resource* r) { m_retryFlame << r; });
     if (mr->getHashingTask()) {
         seq->addTask(mr->getHashingTask());
@@ -423,7 +469,7 @@ void InstalledModel::checkUpdates()
         }
         auto seq2 = makeShared<SequentialTask>(tr("Looking for metadata"));
         auto cf = makeShared<EnsureMetadataTask>(m_retryFlame, indexDir, ModPlatform::ResourceProvider::FLAME);
-        connect(cf.get(), &EnsureMetadataTask::metadataReady, this, [this](Resource* r) { m_flameList << r; });
+        connect(cf.get(), &EnsureMetadataTask::metadataReady, this, [this](Resource* r) { m_buffers->flameList << r; });
         if (cf->getHashingTask()) {
             seq2->addTask(cf->getHashingTask());
         }
@@ -442,21 +488,23 @@ void InstalledModel::startChecks()
         setBusy("");
         return;
     }
-    m_versions = { Version(QmlResources::gameVersion(m_instance)) };
+    m_buffers->versions = { Version(QmlResources::gameVersion(m_instance)) };
     const auto loaders = m_instance->getPackProfile()->getModLoadersList();
     auto seq = makeShared<SequentialTask>(tr("Checking for updates"));
-    if (!m_modrinthList.isEmpty()) {
-        m_modrinthCheck.reset(new ModrinthCheckUpdate(m_modrinthList, m_versions, loaders, m_folder));
+    if (!m_buffers->modrinthList.isEmpty()) {
+        m_modrinthCheck.reset(new ModrinthCheckUpdate(m_buffers->modrinthList, m_buffers->versions, loaders, m_folder));
         seq->addTask(m_modrinthCheck);
     }
-    if (!m_flameList.isEmpty()) {
-        m_flameCheck.reset(new FlameCheckUpdate(m_flameList, m_versions, loaders, m_folder));
+    if (!m_buffers->flameList.isEmpty()) {
+        m_flameCheck.reset(new FlameCheckUpdate(m_buffers->flameList, m_buffers->versions, loaders, m_folder));
         seq->addTask(m_flameCheck);
     }
     if (!m_modrinthCheck && !m_flameCheck) {
         finishChecks();
         return;
     }
+    auto buf = m_buffers;
+    connect(seq.get(), &Task::finished, seq.get(), [buf] {});
     runTask(seq, [this](bool ok, const QString& error) {
         if (m_busy != "checking") {
             return;
@@ -596,8 +644,18 @@ void InstalledModel::updateOne(int index)
     runTask(u.download, [this, name, oldHash](bool ok, const QString& error) {
         setBusy("");
         if (ok) {
-            m_updates.erase(std::remove_if(m_updates.begin(), m_updates.end(), [&](const auto& x) { return x.oldHash == oldHash; }),
-                            m_updates.end());
+            m_updates.erase(
+                std::remove_if(m_updates.begin(), m_updates.end(),
+                               [&](const auto& x) { return !oldHash.isEmpty() ? x.oldHash == oldHash : x.name == name; }),
+                m_updates.end());
+            if (m_folder) {
+                for (auto* res : m_folder->allResources()) {
+                    auto meta = res->metadata();
+                    if ((meta && !oldHash.isEmpty() && meta->hash == oldHash) || res->name() == name) {
+                        m_newVersionById.remove(res->internalId());
+                    }
+                }
+            }
             // the updated file's row (and its "Update" badge) is replaced by the folder refresh below
             emit updatesChanged();
             emit message(tr("Updated %1").arg(name), false);

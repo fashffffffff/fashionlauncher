@@ -83,10 +83,12 @@ void UpgradePlanTask::setSub(const Task::Ptr& sub)
 
 void UpgradePlanTask::onSubFinished(const Task::Ptr& sub, std::function<void(bool ok, const QString& error)> then)
 {
-    connect(sub.get(), &Task::finished, this, [this, sub, then] {
-        const bool ok = sub->wasSuccessful();
-        const QString error = sub->failReason();
-        m_subs.removeAll(sub);
+    auto subWeak = sub.toWeakRef();
+    connect(sub.get(), &Task::finished, this, [this, subWeak, then] {
+        auto s = subWeak.lock();
+        const bool ok = s && s->wasSuccessful();
+        const QString error = s ? s->failReason() : QString();
+        m_subs.removeAll(s);
         if (m_aborted || isFinished()) {
             return;
         }
@@ -116,6 +118,10 @@ void UpgradePlanTask::executeTask()
 
 void UpgradePlanTask::scanFolder()
 {
+    if (!m_inst) {
+        emitFailed(tr("This instance no longer exists."));
+        return;
+    }
     setStatus(tr("Looking at the installed mods…"));
     auto* folder = m_inst->loaderModList();
     if (!folder) {
@@ -126,12 +132,12 @@ void UpgradePlanTask::scanFolder()
     // The folder scan is asynchronous; updateFinished fires when it is done (also when a scan
     // started by another model of the same folder is still in flight).
     connect(folder, &ResourceFolderModel::updateFinished, this, &UpgradePlanTask::rowsScanned, Qt::UniqueConnection);
-    if (!folder->update() && !folder->empty()) {
-        rowsScanned();  // the rows are already there (the folder was scanned before)
+    if (!folder->update() && !folder->isUpdating()) {
+        rowsScanned();  // already scanned (works for 0-mod vanilla instances too)
     }
     // Safety net: a stuck scan must not hang the plan forever.
     QTimer::singleShot(30000, this, [this] {
-        if (!isFinished() && m_folder && !m_folder->empty()) {
+        if (!isFinished() && m_folder && !m_folder->isUpdating()) {
             rowsScanned();
         }
     });
@@ -179,6 +185,10 @@ void UpgradePlanTask::rowsScanned()
 
 void UpgradePlanTask::checkLoader()
 {
+    if (!m_inst) {
+        emitFailed(tr("This instance no longer exists."));
+        return;
+    }
     setStatus(tr("Checking the mod loader…"));
     m_loader = {};
     auto* profile = m_inst->getPackProfile();
@@ -297,6 +307,10 @@ void UpgradePlanTask::queryModrinth()
     }
 
     auto askModrinth = [this, sha1] {
+        if (!m_inst) {
+            emitFailed(tr("This instance no longer exists."));
+            return;
+        }
         if (m_hashesByRow.isEmpty()) {
             return queryFlame();
         }
@@ -306,6 +320,10 @@ void UpgradePlanTask::queryModrinth()
                                                                  m_inst->getPackProfile()->getModLoaders());
         setSub(job);
         onSubFinished(job, [this, response, sha1](bool ok, const QString& error) {
+            if (!m_inst) {
+                emitFailed(tr("This instance no longer exists."));
+                return;
+            }
             if (!ok) {
                 emitFailed(tr("Modrinth did not answer: %1").arg(error));
                 return;
@@ -350,7 +368,13 @@ void UpgradePlanTask::queryModrinth()
     setStatus(tr("Hashing %n mod(s)…", "", rehash.size()));
     auto hashing = makeShared<ConcurrentTask>("UpgradeHashes", APPLICATION->settings()->get("NumberOfConcurrentTasks").toInt());
     for (auto* row : rehash) {
+        if (!m_folder) {
+            break;
+        }
         auto hasher = Hashing::createHasher(m_folder->dir().absoluteFilePath(row->fileName), ModPlatform::ResourceProvider::MODRINTH);
+        if (!hasher) {
+            continue;
+        }
         connect(hasher.get(), &Hashing::Hasher::resultsReady, this,
                 [this, id = row->id](const QString& hash) { m_hashesByRow.insert(id, hash); });
         hashing->addTask(hasher);
@@ -364,6 +388,10 @@ void UpgradePlanTask::queryModrinth()
 
 void UpgradePlanTask::queryFlame()
 {
+    if (!m_inst) {
+        emitFailed(tr("This instance no longer exists."));
+        return;
+    }
     QList<UpgradeRow*> flameRows;
     for (auto& row : m_rows) {
         if (row.provider == "curseforge" && row.pack) {
@@ -506,6 +534,10 @@ void UpgradePlanTask::searchAlternatives()
     auto outcomes = std::make_shared<QList<SearchOutcome>>();
     auto* job = new NetJob("UpgradePlan::Search", APPLICATION->network());
 
+    if (!m_inst) {
+        emitFailed(tr("This instance no longer exists."));
+        return;
+    }
     ResourceAPI::SearchArgs base;
     base.type = ModPlatform::ResourceType::Mod;
     base.offset = 0;
@@ -563,6 +595,10 @@ void UpgradePlanTask::searchAlternatives()
 
 void UpgradePlanTask::fetchAltVersions()
 {
+    if (!m_inst) {
+        emitFailed(tr("This instance no longer exists."));
+        return;
+    }
     int pending = 0;
     auto downloads =
         makeShared<ConcurrentTask>("UpgradePlan::AltVersions", APPLICATION->settings()->get("NumberOfConcurrentDownloads").toInt());

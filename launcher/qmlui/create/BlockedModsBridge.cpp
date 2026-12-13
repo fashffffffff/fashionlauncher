@@ -51,14 +51,16 @@ bool BlockedModsBridge::askForMods(QList<BlockedMod>& mods)
         }
     });
 
-    QEventLoop loop;
-    m_loop = &loop;
     QPointer<BlockedModsBridge> self(this);
-    loop.exec(QEventLoop::DialogExec);
-    if (!self) {
-        return false;  // the shell was destroyed under us: cancelled
+    if (m_active) {
+        QEventLoop loop;
+        m_loop = &loop;
+        loop.exec(QEventLoop::DialogExec);
+        if (!self) {
+            return false;  // the shell was destroyed under us: cancelled
+        }
+        m_loop = nullptr;
     }
-    m_loop = nullptr;
 
     stopWatching();
 
@@ -260,6 +262,7 @@ void BlockedModsBridge::scanPaths()
 
 void BlockedModsBridge::scanPath(const QString& path)
 {
+    const int beforeFound = foundCount();
     for (const auto& entry : QDirListing(path, QDirListing::IteratorFlag::FilesOnly | QDirListing::IteratorFlag::ResolveSymlinks |
                                                    QDirListing::IteratorFlag::IncludeHidden)) {
         const QString file = entry.absoluteFilePath();
@@ -267,6 +270,9 @@ void BlockedModsBridge::scanPath(const QString& path)
             continue;  // no name match: not worth hashing
         }
         queueHashTask(file);
+    }
+    if (foundCount() != beforeFound) {
+        emit modsChanged();
     }
     runHashTasks();
 }
@@ -297,12 +303,17 @@ void BlockedModsBridge::runHashTasks()
         while (path != m_pendingHashPaths.end()) {
             const QString p = *path;
             auto hasher = Hashing::createHasher(p, s_hashType);
-            connect(hasher.get(), &Task::succeeded, this, [this, hasher, p] {
-                if (BlockedModsMatcher::matchByHash(m_mods, hasher->getResult(), p, downloadsDir(), moveFromDownloads())) {
+            if (!hasher) {
+                path = m_pendingHashPaths.erase(path);
+                continue;
+            }
+            auto* rawHasher = hasher.get();
+            connect(rawHasher, &Task::succeeded, this, [this, rawHasher, p] {
+                if (BlockedModsMatcher::matchByHash(m_mods, rawHasher->getResult(), p, downloadsDir(), moveFromDownloads())) {
                     emit modsChanged();
                 }
             });
-            connect(hasher.get(), &Task::failed, this, [p] { qDebug() << "[Blocked Mods] Failed to hash path:" << p; });
+            connect(rawHasher, &Task::failed, this, [p] { qDebug() << "[Blocked Mods] Failed to hash path:" << p; });
             m_hashingTask->addTask(hasher);
             path = m_pendingHashPaths.erase(path);
         }

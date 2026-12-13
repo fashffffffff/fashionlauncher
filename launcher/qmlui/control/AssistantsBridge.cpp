@@ -150,6 +150,9 @@ QVariantList AssistantsBridge::clients() const
 
 void AssistantsBridge::runClaude(const QStringList& args, const QString& done)
 {
+    if (m_busy) {
+        return;
+    }
     const QString bin = claudeBinary();
     if (bin.isEmpty()) {
         emit message(tr("Claude Code was not found on this computer."), true);
@@ -158,6 +161,14 @@ void AssistantsBridge::runClaude(const QStringList& args, const QString& done)
     m_busy = true;
     emit changed();
     auto* proc = new QProcess(this);
+    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
+        if (err == QProcess::FailedToStart) {
+            m_busy = false;
+            proc->deleteLater();
+            emit changed();
+            emit message(tr("Couldn't start Claude Code."), true);
+        }
+    });
     connect(proc, &QProcess::finished, this, [this, proc, done](int code, QProcess::ExitStatus status) {
         m_busy = false;
         const QString out = QString::fromUtf8(proc->readAllStandardError() + proc->readAllStandardOutput()).trimmed();

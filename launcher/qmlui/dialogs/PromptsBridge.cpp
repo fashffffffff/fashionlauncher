@@ -12,6 +12,7 @@
 struct PromptsBridge::Pending {
     QEventLoop loop;
     QVariant value;
+    bool answered = false;
 };
 
 PromptsBridge::PromptsBridge(LauncherBridge* launcher, QObject* parent) : QObject(parent), m_launcher(launcher) {}
@@ -37,7 +38,9 @@ QVariant PromptsBridge::run(QVariantMap request)
     m_pending.insert(id, pending);
     QPointer<PromptsBridge> self(this);
     emit requested(request);
-    pending->loop.exec(QEventLoop::DialogExec);
+    if (!pending->answered) {
+        pending->loop.exec(QEventLoop::DialogExec);
+    }
     if (self) {
         m_pending.remove(id);
     }
@@ -48,6 +51,7 @@ void PromptsBridge::answer(int id, const QVariant& value)
 {
     if (auto pending = m_pending.value(id).lock()) {
         pending->value = value;
+        pending->answered = true;
         pending->loop.quit();
     }
 }
@@ -110,17 +114,20 @@ bool PromptsBridge::waitFor(Task* task, const QString& title)
     connect(task, &QObject::destroyed, &loop, &QEventLoop::quit);
     connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);
     QPointer<PromptsBridge> self(this);
-    loop.exec(QEventLoop::DialogExec);
-
-    if (self) {
-        if (m_waitedTask) {
-            m_waitedTask->disconnect(this);
-        }
-        m_waitedTask.clear();
-        m_task.clear();
-        emit taskChanged();
+    if (!task->isFinished()) {
+        loop.exec(QEventLoop::DialogExec);
     }
-    return !cancelled;
+
+    if (!self) {
+        return false;
+    }
+    if (m_waitedTask) {
+        m_waitedTask->disconnect(this);
+    }
+    m_waitedTask.clear();
+    m_task.clear();
+    emit taskChanged();
+    return !cancelled && (!task || task->wasSuccessful());
 }
 
 void PromptsBridge::cancelTask()

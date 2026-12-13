@@ -67,7 +67,7 @@ class UpgradeApplyTask : public Task {
     void trackSub(const Task::Ptr& sub, double from, double to)
     {
         m_subs.append(sub);
-        connect(sub.get(), &Task::status, this, [this, sub](const QString& s) {
+        connect(sub.get(), &Task::status, this, [this](const QString& s) {
             if (!s.isEmpty()) {
                 setStatus(m_phase + " — " + s);
             }
@@ -116,14 +116,16 @@ class UpgradeApplyTask : public Task {
         m_selectConn = connect(APPLICATION->instances(), &InstanceList::instanceSelectRequest, this,
                                [this](const QString& id) { m_newId = id; });
         trackSub(staging, 0.0, 0.6);
-        connect(staging.get(), &Task::finished, this, [this, staging] {
-            m_subs.removeAll(staging);
+        auto stagingWeak = staging.toWeakRef();
+        connect(staging.get(), &Task::finished, this, [this, stagingWeak] {
+            auto st = stagingWeak.lock();
+            m_subs.removeAll(st);
             if (m_aborted || isFinished()) {
                 return;
             }
             disconnect(m_selectConn);
-            if (!staging->wasSuccessful()) {
-                emitFailed(staging->failReason().isEmpty() ? tr("The copy could not be created.") : staging->failReason());
+            if (!st || !st->wasSuccessful()) {
+                emitFailed(!st || st->failReason().isEmpty() ? tr("The copy could not be created.") : st->failReason());
                 return;
             }
             if (!QmlResources::findInstance(m_newId)) {
@@ -138,6 +140,10 @@ class UpgradeApplyTask : public Task {
     /// The exact component surgery of LauncherBridge::changeVersion, through that code path.
     void setVersion()
     {
+        if (!m_launcher) {
+            emitFailed(tr("The launcher window was closed before the upgrade could finish."));
+            return;
+        }
         m_phase = tr("Switching the version");
         setStatus(m_phase);
         setProgress(600, 1000);
@@ -166,8 +172,8 @@ class UpgradeApplyTask : public Task {
         m_copyFolder = folder;
         // The copy's mods folder must be scanned before files can be disabled by index.
         connect(folder, &ResourceFolderModel::updateFinished, this, &UpgradeApplyTask::copyModsScanned, Qt::UniqueConnection);
-        if (!folder->update() && !folder->empty()) {
-            copyModsScanned();  // the rows are already there (the folder was scanned before)
+        if (!folder->update() && !folder->isUpdating()) {
+            copyModsScanned();  // the rows are already there (or the folder has 0 mods and was scanned before)
         }
     }
 
@@ -184,17 +190,20 @@ class UpgradeApplyTask : public Task {
         const QDir modsDir(m_copyFolder->dir().absolutePath());
         for (const auto& row : m_req.rows) {
             if (row.status == UpgradeLogic::Status::Ready && !row.isDir && row.pack) {
-                // A replaced mod with a new file name leaves its old file behind (the download task
-                // only uninstalls the old file through a fully loaded model): remove it here.
+                auto dl = makeShared<ResourceDownloadTask>(row.pack, row.target, m_copyFolder, true, "upgrade");
+                // Only remove the old file after the replacement downloads cleanly.
                 if (!row.target.fileName.isEmpty() && row.target.fileName != row.fileName) {
-                    for (const QString& old : { row.fileName, row.fileName + ".disabled" }) {
-                        const QString path = modsDir.absoluteFilePath(old);
-                        if (QFileInfo::exists(path)) {
-                            FS::deletePath(path);
+                    const QString oldName = row.fileName;
+                    connect(dl.get(), &Task::succeeded, this, [modsDir, oldName] {
+                        for (const QString& old : { oldName, oldName + ".disabled" }) {
+                            const QString path = modsDir.absoluteFilePath(old);
+                            if (QFileInfo::exists(path)) {
+                                FS::deletePath(path);
+                            }
                         }
-                    }
+                    });
                 }
-                downloads->addTask(makeShared<ResourceDownloadTask>(row.pack, row.target, m_copyFolder, true, "upgrade"));
+                downloads->addTask(dl);
                 ++downloadsAdded;
             } else if (row.status == UpgradeLogic::Status::Missing && row.alts.size() > 0) {
                 // A chosen suggestion is installed next to the disabled original.
@@ -210,11 +219,34 @@ class UpgradeApplyTask : public Task {
             return finishOff(m_copyFolder);
         }
         trackSub(downloads, 0.65, 0.9);
-        connect(downloads.get(), &Task::finished, this, [this, downloads] {
-            m_subs.removeAll(downloads);
-            if (!m_aborted && !isFinished()) {
-                finishOff(m_copyFolder);
+        auto dlWeak = downloads.toWeakRef();
+        connect(downloads.get(), &Task::finished, this, [this, dlWeak] {
+            auto dl = dlWeak.lock();
+            m_subs.removeAll(dl);
+            if (m_aborted || isFinished()) {
+                return;
             }
+            if (dl && !dl->wasSuccessful()) {
+                emitFailed(dl->failReason().isEmpty() ? tr("Some replacement mods failed to download.") : dl->failReason());
+                return;
+            }
+            if (m_copyFolder) {
+                // Refresh indices before disableLeftovers so newly downloaded files don't leave stale rows.
+                connect(m_copyFolder, &ResourceFolderModel::updateFinished, this, [this] {
+                    if (m_copyFolder) {
+                        disconnect(m_copyFolder, &ResourceFolderModel::updateFinished, this, nullptr);
+                    }
+                    if (!m_aborted && !isFinished()) {
+                        finishOff(m_copyFolder);
+                    }
+                });
+                if (!m_copyFolder->update() && !m_copyFolder->isUpdating()) {
+                    disconnect(m_copyFolder, &ResourceFolderModel::updateFinished, this, nullptr);
+                    finishOff(m_copyFolder);
+                }
+                return;
+            }
+            finishOff(m_copyFolder);
         });
         downloads->start();
     }
@@ -329,7 +361,7 @@ class UpgradeApplyTask : public Task {
     QList<Task::Ptr> m_subs;
     QMetaObject::Connection m_selectConn;
     QPointer<ResourceFolderModel> m_copyFolder;
-    LauncherBridge* m_launcher = nullptr;  // set by UpgradeBridge (friend) before start()
+    QPointer<LauncherBridge> m_launcher;  // set by UpgradeBridge (friend) before start()
     QString m_newId;
     QString m_newName;
     QString m_phase;
@@ -386,13 +418,13 @@ void UpgradeBridge::startPlan(const QString& instanceId, const QString& targetMc
 
 void UpgradeBridge::planFinished()
 {
+    Task::Ptr keep = m_planTaskKeep;
     auto* upgradePlan = m_planTask.data();
     if (!upgradePlan) {
         return;
     }
     m_planTaskKeep.reset();
     m_planTask.clear();
-    upgradePlan->deleteLater();
     const QString instanceId = upgradePlan->instanceId();
     const QString targetMc = upgradePlan->targetMc();
     if (upgradePlan->getState() == Task::State::AbortedByUser && !m_pendingPlan.first.isEmpty()) {

@@ -164,11 +164,11 @@ bool CrashDoctor::takePending()
     return true;
 }
 
-bool CrashDoctor::analyzeInstance(const QString& instanceId)
+QVariantMap CrashDoctor::diagnoseInstance(const QString& instanceId) const
 {
     auto* inst = findInstance(instanceId);
     if (!inst) {
-        return false;
+        return {};
     }
     QString text = liveLog(instanceId);
     QString logFile;
@@ -184,9 +184,18 @@ bool CrashDoctor::analyzeInstance(const QString& instanceId)
         logFile = report;
     }
     if (text.trimmed().isEmpty()) {
+        return {};
+    }
+    return build(instanceId, text, "log", logFile);
+}
+
+bool CrashDoctor::analyzeInstance(const QString& instanceId)
+{
+    const QVariantMap rep = diagnoseInstance(instanceId);
+    if (rep.isEmpty()) {
         return false;
     }
-    m_report = build(instanceId, text, "log", logFile);
+    m_report = rep;
     emit reportChanged();
     return true;
 }
@@ -297,7 +306,13 @@ void CrashDoctor::installDependency(const QString& instanceId, const QString& mo
         });
         search->install(row);
     });
+    // Safety net: clean up if search aborts or never leaves busy state.
+    QTimer::singleShot(60000, search, &QObject::deleteLater);
     search->search();
+    if (!search->busy() && !*installing && !search->error().isEmpty()) {
+        emit fixFinished(key, false, search->error());
+        search->deleteLater();
+    }
 }
 
 void CrashDoctor::reinstallFile(const QString& instanceId, const QString& fileName)

@@ -140,20 +140,9 @@ QVariantMap prismInstance(const QString& launcher, const QString& dir)
     return entry(launcher, cfg.value("name", QFileInfo(dir).fileName()), dir, game, mc, loader, loaderVersion, "prism");
 }
 
-QStringList ownInstanceDirs()
+void scanPrismInstancesDir(const QString& launcher, const QString& instancesDir, const QStringList& ownDirs, QVariantList& out)
 {
-    QStringList out;
-    if (APPLICATION && APPLICATION->instances()) {
-        for (const auto& d : APPLICATION->instances()->instanceDirs()) {
-            out << canonical(d);
-        }
-    }
-    return out;
-}
-
-void scanPrismInstancesDir(const QString& launcher, const QString& instancesDir, QVariantList& out)
-{
-    if (ownInstanceDirs().contains(canonical(instancesDir))) {
+    if (ownDirs.contains(canonical(instancesDir))) {
         return;  // that's us
     }
     for (const auto& info : QDir(instancesDir).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
@@ -163,7 +152,7 @@ void scanPrismInstancesDir(const QString& launcher, const QString& instancesDir,
     }
 }
 
-void scanPrismData(const QString& launcher, const QString& dataDir, const QString& cfgName, QVariantList& out)
+void scanPrismData(const QString& launcher, const QString& dataDir, const QString& cfgName, const QStringList& ownDirs, QVariantList& out)
 {
     if (!QFileInfo(dataDir).isDir()) {
         return;
@@ -172,10 +161,10 @@ void scanPrismData(const QString& launcher, const QString& dataDir, const QStrin
     if (QDir::isRelativePath(instDir)) {
         instDir = dataDir + "/" + instDir;
     }
-    scanPrismInstancesDir(launcher, instDir, out);
+    scanPrismInstancesDir(launcher, instDir, ownDirs, out);
 }
 
-void detectPrismFamily(QVariantList& out)
+void detectPrismFamily(const QStringList& ownDirs, QVariantList& out)
 {
     struct Variant {
         QString launcher, folder, cfg;
@@ -185,9 +174,9 @@ void detectPrismFamily(QVariantList& out)
                                       { "MultiMC", "MultiMC", "multimc.cfg" } };
     for (const auto& base : dataDirs()) {
         for (const auto& v : variants) {
-            scanPrismData(v.launcher, base + "/" + v.folder, v.cfg, out);
+            scanPrismData(v.launcher, base + "/" + v.folder, v.cfg, ownDirs, out);
 #if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
-            scanPrismData(v.launcher, base + "/" + v.folder.toLower(), v.cfg, out);
+            scanPrismData(v.launcher, base + "/" + v.folder.toLower(), v.cfg, ownDirs, out);
 #endif
         }
     }
@@ -545,19 +534,30 @@ void dedupe(QVariantList& list)
 
 }  // namespace
 
-QVariantList detect()
+QStringList ownInstanceDirs()
+{
+    QStringList out;
+    if (APPLICATION && APPLICATION->instances()) {
+        for (const auto& d : APPLICATION->instances()->instanceDirs()) {
+            out << canonical(d);
+        }
+    }
+    return out;
+}
+
+QVariantList detect(const QStringList& ownDirs)
 {
     QVariantList out;
     detectCurseForge(out);
     detectModrinth(out);
     detectATLauncher(out);
-    detectPrismFamily(out);
+    detectPrismFamily(ownDirs, out);
     detectOfficial(out);
     dedupe(out);
     return out;
 }
 
-QVariantList scanFolder(const QString& rawPath)
+QVariantList scanFolder(const QString& rawPath, const QStringList& ownDirs)
 {
     QVariantList out;
     const QString path = QDir::cleanPath(rawPath);
@@ -580,14 +580,14 @@ QVariantList scanFolder(const QString& rawPath)
         // a launcher's data folder or an instances folder
         for (const char* cfg : { "prismlauncher.cfg", "polymc.cfg", "multimc.cfg" }) {
             if (QFileInfo::exists(path + "/" + cfg)) {
-                scanPrismData(tr("Prism / MultiMC"), path, cfg, out);
+                scanPrismData(tr("Prism / MultiMC"), path, cfg, ownDirs, out);
             }
         }
         if (out.isEmpty()) {
             for (const auto& info : dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
                 const QString sub = info.filePath();
                 if (QFileInfo::exists(sub + "/instance.cfg")) {
-                    if (!ownInstanceDirs().contains(canonical(path))) {
+                    if (!ownDirs.contains(canonical(path))) {
                         out << prismInstance(tr("Prism / MultiMC"), sub);
                     }
                 } else if (QFileInfo::exists(sub + "/minecraftinstance.json")) {
@@ -595,7 +595,7 @@ QVariantList scanFolder(const QString& rawPath)
                 } else if (QFileInfo::exists(sub + "/instance.json")) {
                     out << atlInstance(sub);
                 } else if (info.fileName() == "instances" || info.fileName() == "Instances") {
-                    for (const auto& v : scanFolder(sub)) {
+                    for (const auto& v : scanFolder(sub, ownDirs)) {
                         out << v;
                     }
                 }
@@ -614,7 +614,7 @@ InstanceTask* makeTask(const QVariantMap& entry, bool link)
 bool ForeignImportTask::abort()
 {
     *m_cancel = true;
-    return InstanceTask::abort();
+    return true;
 }
 
 void ForeignImportTask::executeTask()

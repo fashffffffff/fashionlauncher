@@ -41,6 +41,7 @@ SkinsBridge::SkinsBridge(QObject* parent) : QObject(parent)
     }
 
     connect(APPLICATION->accounts(), &AccountList::listChanged, this, [this] {
+        m_failedCapes.clear();
         emit accountsChanged();
         // The selected account may be gone, or its profile (skin, capes) may have been refreshed
         if (!findAccount(m_accountId))
@@ -205,10 +206,13 @@ void SkinsBridge::rebuildCapes()
             QImage img;
             if (!cape.data.isEmpty() && img.loadFromData(cape.data, "PNG")) {
                 img.save(path);
-            } else if (!cape.url.isEmpty() && !m_capeJob) {
+            } else if (!cape.url.isEmpty() && !m_capeJob && !m_failedCapes.contains(cape.url)) {
                 if (!job)
                     job.reset(new NetJob(tr("Download capes"), APPLICATION->network()));
-                job->addNetAction(Net::Request::makeFile(cape.url, path));
+                auto req = Net::Request::makeFile(cape.url, path);
+                const QString capeUrl = cape.url;
+                connect(req.get(), &Task::failed, this, [this, capeUrl] { m_failedCapes.insert(capeUrl); });
+                job->addNetAction(req);
             }
         }
         out << QVariantMap{ { "id", cape.id },
@@ -275,10 +279,11 @@ int SkinsBridge::addFiles(const QVariant& urls)
     QList<QUrl> list;
     if (urls.canConvert<QList<QUrl>>())
         list = urls.value<QList<QUrl>>();
-    for (const auto& v : urls.toList())
-        list << v.toUrl();
-    if (urls.typeId() == QMetaType::QUrl)
+    else if (urls.typeId() == QMetaType::QUrl)
         list << urls.toUrl();
+    else
+        for (const auto& v : urls.toList())
+            list << v.toUrl();
 
     int count = 0;
     QString lastKey;
@@ -459,7 +464,8 @@ void SkinsBridge::use(const QString& key)
     const auto cape = skin->getCapeId();
     if (cape != acct->accountData()->minecraftProfile.currentCape)
         job->addNetAction(makeCapeChangeRequest(acct->accessToken(), cape));
-    job->addTask(acct->refresh().staticCast<Task>());
+    if (auto refreshTask = acct->refresh())
+        job->addTask(refreshTask.staticCast<Task>());
 
     runJob(job, tr("Changing your skin…"), [this, key, acct](bool ok, const QString& why) {
         if (!ok) {
@@ -484,7 +490,8 @@ void SkinsBridge::resetToDefault()
         return;
     NetJob::Ptr job{ new NetJob(tr("Reset skin"), APPLICATION->network(), 1) };
     job->addNetAction(makeSkinDeleteRequest(acct->accessToken()));
-    job->addTask(acct->refresh().staticCast<Task>());
+    if (auto refreshTask = acct->refresh())
+        job->addTask(refreshTask.staticCast<Task>());
     runJob(job, tr("Resetting your skin…"), [this](bool ok, const QString&) {
         rebuildSkins();
         emit accountChanged();

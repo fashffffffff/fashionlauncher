@@ -26,6 +26,7 @@ class QuickPlayBridge : public QObject {
 
    public:
     explicit QuickPlayBridge(LauncherBridge* launcher, QObject* parent = nullptr);
+    ~QuickPlayBridge() override;
     static QuickPlayBridge* instance() { return s_instance; }
 
     /// { world: bool, server: bool }

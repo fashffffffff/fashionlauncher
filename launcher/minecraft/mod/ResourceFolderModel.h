@@ -107,6 +107,7 @@ class ResourceFolderModel : public QAbstractListModel {
 
     /** Creates a new update task and start it. Returns false if no update was done, like when an update is already underway. */
     virtual bool update();
+    bool isUpdating() const { return m_currentUpdateTask != nullptr; }
 
     /** Creates a new parse task, if needed, for 'res' and start it.*/
     virtual void resolveResource(const Resource::Ptr& res);

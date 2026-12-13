@@ -135,17 +135,17 @@ QStringList InstanceActions::linkedInstances(const QString& id) const
     return names;
 }
 
-bool InstanceActions::remove(const QString& id)
+QString InstanceActions::remove(const QString& id)
 {
     if (!deleteProblem(id).isEmpty()) {
-        return false;
+        return {};
     }
     APPLICATION->settings()->set("SelectedInstance", QString());
     if (APPLICATION->instances()->trashInstance(id)) {
-        return true;
+        return "trashed";
     }
     APPLICATION->instances()->deleteInstance(id);
-    return false;
+    return "deleted";
 }
 
 QString InstanceActions::iconKey(const QString& id) const
@@ -324,6 +324,7 @@ bool InstanceActions::runJob(Task* task, const QString& title, const QString& do
         m_job["progress"] = total > 0 ? double(current) / double(total) : -1.0;
         emit jobChanged();
     });
+    connect(task, &Task::finished, task, &QObject::deleteLater);
     connect(task, &Task::finished, this, [this, task, doneMessage] {
         const bool ok = task->wasSuccessful();
         QString message = ok ? doneMessage : task->failReason();
@@ -336,7 +337,6 @@ bool InstanceActions::runJob(Task* task, const QString& title, const QString& do
         m_task.clear();
         emit jobChanged();
         emit jobFinished(ok, message);
-        task->deleteLater();
     });
     task->start();
     return true;

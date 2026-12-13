@@ -66,7 +66,14 @@ CreateBridge::CreateBridge(QObject* parent)
     , m_packs(new PackSearchModel(this))
 {}
 
-CreateBridge::~CreateBridge() = default;
+CreateBridge::~CreateBridge()
+{
+    if (m_packJob) {
+        m_packJob->disconnect(this);
+        m_packJob->abort();
+        m_packJob.reset();
+    }
+}
 
 QObject* CreateBridge::versions() const
 {
@@ -171,13 +178,14 @@ void CreateBridge::selectPack(int row)
     const ResourceAPI& api = curse ? static_cast<const ResourceAPI&>(FlameAPI::get()) : static_cast<const ResourceAPI&>(ModrinthAPI::get());
     ResourceAPI::Callback<QVector<ModPlatform::IndexedVersion>> callbacks{};
     const QVariant id = pack->addonId;
-    callbacks.onSucceed = [this, id](QVector<ModPlatform::IndexedVersion>& list) {
-        if (!m_pack || m_pack->addonId != id) {
+    QPointer<CreateBridge> self(this);
+    callbacks.onSucceed = [self, id](QVector<ModPlatform::IndexedVersion>& list) {
+        if (!self || !self->m_pack || self->m_pack->addonId != id) {
             return;
         }
-        m_pack->versions = list;
-        m_pack->versionsLoaded = true;
-        m_packVersions.clear();
+        self->m_pack->versions = list;
+        self->m_pack->versionsLoaded = true;
+        self->m_packVersions.clear();
         for (int i = 0; i < list.size(); i++) {
             const auto& v = list.at(i);
             QStringList mc = v.mcVersion;
@@ -185,7 +193,7 @@ void CreateBridge::selectPack(int row)
             if (v.downloadUrl.isEmpty()) {
                 continue;  // CurseForge files whose authors blocked third-party downloads
             }
-            m_packVersions.append(QVariantMap{
+            self->m_packVersions.append(QVariantMap{
                 { "index", i },
                 { "name", v.version.isEmpty() ? v.versionNumber : v.version },
                 { "minecraft", mc.join(", ") },
@@ -193,14 +201,14 @@ void CreateBridge::selectPack(int row)
                 { "date", shortDate(v.date) },
             });
         }
-        if (m_packVersions.isEmpty()) {
-            m_packError = list.isEmpty() ? tr("This modpack has no versions.")
-                                         : tr("The author doesn't allow this modpack to be downloaded by launchers.");
+        if (self->m_packVersions.isEmpty()) {
+            self->m_packError = list.isEmpty() ? tr("This modpack has no versions.")
+                                               : tr("The author doesn't allow this modpack to be downloaded by launchers.");
         }
     };
-    callbacks.onFail = [this, id](const QString& reason, int) {
-        if (m_pack && m_pack->addonId == id) {
-            m_packError = tr("Couldn't load versions: %1").arg(reason);
+    callbacks.onFail = [self, id](const QString& reason, int) {
+        if (self && self->m_pack && self->m_pack->addonId == id) {
+            self->m_packError = tr("Couldn't load versions: %1").arg(reason);
         }
     };
     auto job = api.getProjectVersions({ .pack = pack, .mcVersions = {}, .loaders = {}, .resourceType = ModPlatform::ResourceType::Modpack },
@@ -231,8 +239,8 @@ void CreateBridge::fetchPackLogo()
     job->setAskRetry(false);
     job->addNetAction(Net::ApiRequest::makeCached(QUrl(m_pack->logoUrl), entry));
     const QVariant id = m_pack->addonId;
-    connect(job, &NetJob::finished, this, [this, job, id, path] {
-        job->deleteLater();
+    connect(job, &NetJob::finished, job, &QObject::deleteLater);
+    connect(job, &NetJob::finished, this, [this, id, path] {
         if (m_pack && m_pack->addonId == id && QFileInfo::exists(path)) {
             m_packLogoPath = path;
         }
@@ -361,6 +369,9 @@ bool CreateBridge::createImport(const QString& source, const QString& name, cons
     QString input = source.trimmed();
     QUrl url = QUrl::fromUserInput(input);
     if (url.scheme() == "curseforge") {
+        if (m_task) {
+            return false;
+        }
         // curseforge://install?addonId=..&fileId=.. — resolve the real download first, like Prism's import page
         QUrlQuery query(url);
         const QString addonId = query.queryItemValue("addonId");

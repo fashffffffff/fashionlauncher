@@ -181,13 +181,15 @@ void ToolsBridge::runScan(std::function<QVariantList()> scan, const QString& fol
 
 void ToolsBridge::refreshLaunchers()
 {
-    runScan([] { return LauncherImport::detect(); }, QString());
+    const QStringList ownDirs = LauncherImport::ownInstanceDirs();
+    runScan([ownDirs] { return LauncherImport::detect(ownDirs); }, QString());
 }
 
 void ToolsBridge::scanFolder(const QString& pathOrUrl)
 {
     const QString path = localPath(pathOrUrl);
-    runScan([path] { return LauncherImport::scanFolder(path); }, path);
+    const QStringList ownDirs = LauncherImport::ownInstanceDirs();
+    runScan([path, ownDirs] { return LauncherImport::scanFolder(path, ownDirs); }, path);
 }
 
 QVariantMap ToolsBridge::launcherEntry(const QString& key) const

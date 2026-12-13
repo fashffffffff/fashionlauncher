@@ -81,6 +81,7 @@ class InstalledModel : public QSortFilterProxyModel {
 
     Q_INVOKABLE void setItemEnabled(int row, bool enabled);
     Q_INVOKABLE void remove(int row);
+    Q_INVOKABLE void removeByFileName(const QString& fileName);
     Q_INVOKABLE void openFolder() const;
     Q_INVOKABLE void openHomepage(int row) const;
     /** Copies the given local files into the folder; returns how many were accepted. */
@@ -132,11 +133,14 @@ class InstalledModel : public QSortFilterProxyModel {
     Task::Ptr m_task;
     bool m_checked = false;
 
-    // update check state; the check tasks keep references to these lists
-    QList<Resource*> m_modrinthList;
-    QList<Resource*> m_flameList;
+    // update check state; kept in a shared struct so async check tasks never outlive the lists by reference
+    struct CheckBuffers {
+        QList<Resource*> modrinthList;
+        QList<Resource*> flameList;
+        std::vector<Version> versions;
+    };
+    std::shared_ptr<CheckBuffers> m_buffers = std::make_shared<CheckBuffers>();
     QList<Resource*> m_retryFlame;
-    std::vector<Version> m_versions;
     shared_qobject_ptr<CheckUpdateTask> m_modrinthCheck;
     shared_qobject_ptr<CheckUpdateTask> m_flameCheck;
     std::vector<CheckUpdateTask::Update> m_updates;

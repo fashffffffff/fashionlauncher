@@ -232,7 +232,7 @@ void LauncherBridge::trackController(const QString& id, LaunchController* contro
     auto* inst = findInstance(id);
     // The launch task appears only after account checks; follow its status and progress.
     if (inst) {
-        connect(inst, &BaseInstance::launchTaskChanged, controller, [this, id](LaunchTask* task) {
+        auto conn = connect(inst, &BaseInstance::launchTaskChanged, this, [this, id](LaunchTask* task) {
             if (!task) {
                 return;
             }
@@ -266,6 +266,7 @@ void LauncherBridge::trackController(const QString& id, LaunchController* contro
             });
             poll->start();
         });
+        connect(controller, &QObject::destroyed, this, [conn] { QObject::disconnect(conn); });
     }
 
     connect(controller, &Task::failed, this, [this, id](const QString& reason) {
@@ -465,6 +466,11 @@ void LauncherBridge::openUrl(const QString& url) const
     DesktopServices::openUrl(QUrl(url));
 }
 
+QUrl LauncherBridge::fileUrl(const QString& path) const
+{
+    return path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path);
+}
+
 QString LauncherBridge::latestLogFile(const QString& id) const
 {
     auto* inst = findInstance(id);
@@ -521,6 +527,14 @@ void LauncherBridge::shareLatestLog(const QString& id)
     }
     m_logShare = { { "state", "uploading" } };
     emit logShareChanged();
+
+    if (m_logJob) {
+        m_logJob->disconnect(this);
+        if (m_logJob->isRunning()) {
+            m_logJob->abort();
+        }
+        m_logJob.reset();
+    }
 
     auto job = NetJob::Ptr(new NetJob("Log Upload", APPLICATION->network()));
     auto [pasteJob, pasteLink] = type.make(std::move(text), base);

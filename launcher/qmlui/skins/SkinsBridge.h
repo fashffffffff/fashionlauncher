@@ -97,4 +97,5 @@ class SkinsBridge : public QObject {
     QString m_busyText;
     NetJob::Ptr m_job;
     NetJob::Ptr m_capeJob;
+    QSet<QString> m_failedCapes;
 };

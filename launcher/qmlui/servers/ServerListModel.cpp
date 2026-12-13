@@ -37,8 +37,10 @@ QString colorForName(const QString& name)
         { "dark_gray", "#555555" },   { "blue", "#5555FF" },         { "green", "#55FF55" },      { "aqua", "#55FFFF" },
         { "red", "#FF5555" },         { "light_purple", "#FF55FF" }, { "yellow", "#FFFF55" },     { "white", "#FFFFFF" },
     };
-    if (name.startsWith('#'))
-        return name;
+    if (name.startsWith('#')) {
+        static const QRegularExpression hexRe("^#[0-9A-Fa-f]{6}$");
+        return hexRe.match(name).hasMatch() ? name : QString();
+    }
     return colors.value(name);
 }
 
@@ -229,10 +231,8 @@ void ServerListModel::reload()
     beginResetModel();
     m_servers.clear();
     // Pings in flight belong to the old list; their tokens no longer match anything.
-    if (m_pending) {
-        m_pending = 0;
-        emit pingingChanged();
-    }
+    const bool hadPending = m_pending > 0;
+    m_pending = 0;
     auto path = serversPath();
     if (!path.isEmpty()) {
         if (auto root = readServersDat(path); root && root->has_key("servers", nbt::tag_type::List)) {
@@ -254,6 +254,8 @@ void ServerListModel::reload()
         }
     }
     endResetModel();
+    if (hadPending)
+        emit pingingChanged();
     emit countChanged();
     if (m_autoPing)
         pingAll();
@@ -348,9 +350,12 @@ void ServerListModel::remove(int row)
 {
     if (row < 0 || row >= m_servers.size())
         return;
+    const bool hadPing = m_servers[row].pingToken != 0;
     beginRemoveRows({}, row, row);
     m_servers.removeAt(row);
     endRemoveRows();
+    if (hadPing && m_pending > 0 && --m_pending == 0)
+        emit pingingChanged();
     emit countChanged();
     save();
 }

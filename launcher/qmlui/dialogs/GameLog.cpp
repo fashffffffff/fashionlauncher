@@ -217,7 +217,9 @@ bool GameLog::loadLastLogFile()
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
         return false;
     }
-    const QStringList lines = QString::fromUtf8(file.readAll()).split('\n');
+    QStringList lines = QString::fromUtf8(file.readAll()).split('\n');
+    if (!lines.isEmpty() && lines.last().isEmpty())
+        lines.removeLast();
     auto model = makeShared<LogModel>();
     model->setMaxLines(std::max<int>(1000, lines.size() + 1));
     // "[12:00:00] [Render thread/WARN]: ..."; lines without a level (stack traces) keep the previous one.

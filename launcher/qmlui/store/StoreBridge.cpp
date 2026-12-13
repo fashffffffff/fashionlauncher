@@ -552,7 +552,11 @@ void StoreBridge::downloadMissing(const QString& instanceId, const QList<QJsonOb
             done();
             return;
         }
-        QObject::connect(job.get(), &Task::finished, self, [job, done]() mutable { done(); });
+        auto jobWeak = job.toWeakRef();
+        QObject::connect(job.get(), &Task::finished, self, [jobWeak, done]() mutable {
+            Q_UNUSED(jobWeak);
+            done();
+        });
         job->start();
     };
 
@@ -560,7 +564,12 @@ void StoreBridge::downloadMissing(const QString& instanceId, const QList<QJsonOb
         download();
         return;
     }
-    connect(st->job.get(), &Task::finished, this, [download]() mutable { download(); });
+    auto stJobWeak = st->job.toWeakRef();
+    connect(st->job.get(), &Task::finished, this, [stJobWeak, st, download]() mutable {
+        Q_UNUSED(stJobWeak);
+        st->job.reset();
+        download();
+    });
     st->job->start();
 }
 

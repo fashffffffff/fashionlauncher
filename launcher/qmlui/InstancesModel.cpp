@@ -25,7 +25,12 @@ InstancesModel::InstancesModel(QObject* parent) : QSortFilterProxyModel(parent)
     connect(APPLICATION->instances(), &InstanceList::groupsChanged, this, &InstancesModel::groupsChanged);
     // Version/loader can change when the instance is edited; drop its cache entry.
     connect(APPLICATION->instances(), &QAbstractItemModel::dataChanged, this, [this](const QModelIndex& tl, const QModelIndex& br) {
-        for (int r = tl.row(); r <= br.row(); r++) {
+        if (!tl.isValid() || !br.isValid()) {
+            return;
+        }
+        const int total = APPLICATION->instances()->count();
+        const int last = std::min(br.row(), total - 1);
+        for (int r = std::max(0, tl.row()); r <= last; r++) {
             if (auto* inst = APPLICATION->instances()->at(r)) {
                 m_meta.remove(inst->id());
             }

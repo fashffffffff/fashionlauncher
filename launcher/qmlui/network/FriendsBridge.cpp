@@ -65,14 +65,26 @@ FriendsService::FriendsService(QObject* parent) : QObject(parent)
         if (!inst) {
             return;
         }
+        const QString id = inst->id();
+        m_runningInstances.insert(id);
         send({ { "cmd", "set_status" }, { "status", "playing" }, { "game", inst->name() } });
-        // No Qt::UniqueConnection here: it asserts with a functor slot, and the worst a duplicate
-        // connection can do is send the same "online" status twice.
-        connect(inst, &BaseInstance::runningStatusChanged, this, [this](bool running) {
-            if (!running) {
-                send({ { "cmd", "set_status" }, { "status", "online" } });
-            }
-        });
+        if (!m_watchedInstances.contains(id)) {
+            m_watchedInstances.insert(id);
+            connect(inst, &BaseInstance::runningStatusChanged, this, [this, id](bool running) {
+                if (running) {
+                    m_runningInstances.insert(id);
+                } else {
+                    m_runningInstances.remove(id);
+                    if (m_runningInstances.isEmpty()) {
+                        send({ { "cmd", "set_status" }, { "status", "online" } });
+                    }
+                }
+            });
+            connect(inst, &QObject::destroyed, this, [this, id] {
+                m_watchedInstances.remove(id);
+                m_runningInstances.remove(id);
+            });
+        }
     });
     connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, [this] {
         if (running()) {
@@ -132,6 +144,12 @@ void FriendsService::start()
         connect(m_proc, &QProcess::started, this, [this] {
             m_error.clear();
             emit runningChanged();
+        });
+        connect(m_proc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError err) {
+            if (err == QProcess::FailedToStart) {
+                m_error = "failed";
+                emit runningChanged();
+            }
         });
     }
     const QString data = QDir(APPLICATION->dataRoot()).filePath("fashion-net");

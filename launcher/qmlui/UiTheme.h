@@ -41,6 +41,7 @@ class UiTheme : public QObject {
 
    public:
     explicit UiTheme(QObject* parent = nullptr);
+    ~UiTheme() override;
 
     QString themeId() const { return m_id; }
     QString name() const;

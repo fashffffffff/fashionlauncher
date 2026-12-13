@@ -21,6 +21,7 @@ class WorldsModel : public QIdentityProxyModel {
     enum Roles { NameRole = Qt::UserRole + 300, FolderRole, ModeRole, LastPlayedRole, SizeRole, IconRole, SeedRole };
 
     explicit WorldsModel(QObject* parent = nullptr);
+    ~WorldsModel() override;
 
     QString instanceId() const { return m_instanceId; }
     void setInstanceId(const QString& id);
@@ -51,6 +52,6 @@ class WorldsModel : public QIdentityProxyModel {
 
     QString m_instanceId;
     QPointer<MinecraftInstance> m_instance;
-    WorldList* m_worlds = nullptr;
+    QPointer<WorldList> m_worlds;
     bool m_busy = false;
 };

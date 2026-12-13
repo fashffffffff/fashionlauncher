@@ -3,11 +3,13 @@
 
 #include <QEvent>
 #include <QFontDatabase>
+#include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QtQml>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QTimer>
 #include <QTranslator>
 
@@ -48,6 +50,7 @@ QmlShell::QmlShell(QObject* parent) : QObject(parent)
 {
     static bool fontsLoaded = false;
     if (!fontsLoaded) {
+        Q_INIT_RESOURCE(qmlui_shaders);
         QFontDatabase::addApplicationFont(":/qmlui/fonts/DelaGothicOne.ttf");
         QFontDatabase::addApplicationFont(":/qmlui/fonts/Tektur.ttf");
         QFontDatabase::addApplicationFont(":/qmlui/fonts/Unbounded.ttf");
@@ -163,9 +166,23 @@ bool QmlShell::load()
     }
     const auto geo = APPLICATION->settings()->get("QmlShellGeometry").toList();
     if (geo.size() == 4 && geo[2].toInt() > 400 && geo[3].toInt() > 300) {
-        // never restore smaller than the window's minimum (older versions allowed less)
-        m_window->setGeometry(geo[0].toInt(), geo[1].toInt(), std::max(geo[2].toInt(), m_window->minimumWidth()),
-                              std::max(geo[3].toInt(), m_window->minimumHeight()));
+        // never restore smaller than the window's minimum or off-screen after disconnecting a monitor
+        const int w = std::max(geo[2].toInt(), m_window->minimumWidth());
+        const int h = std::max(geo[3].toInt(), m_window->minimumHeight());
+        QRect rect(geo[0].toInt(), geo[1].toInt(), w, h);
+        QScreen* targetScreen = QGuiApplication::screenAt(rect.center());
+        if (!targetScreen) {
+            targetScreen = QGuiApplication::primaryScreen();
+        }
+        if (targetScreen && QGuiApplication::platformName() != QLatin1String("offscreen")) {
+            const QRect avail = targetScreen->availableGeometry();
+            const int cw = avail.width() >= m_window->minimumWidth() ? std::min(rect.width(), avail.width()) : rect.width();
+            const int ch = avail.height() >= m_window->minimumHeight() ? std::min(rect.height(), avail.height()) : rect.height();
+            const int cx = std::clamp(rect.x(), avail.left(), std::max(avail.left(), avail.right() - cw + 1));
+            const int cy = std::clamp(rect.y(), avail.top(), std::max(avail.top(), avail.bottom() - ch + 1));
+            rect = QRect(cx, cy, cw, ch);
+        }
+        m_window->setGeometry(rect);
     }
     m_window->installEventFilter(this);
 

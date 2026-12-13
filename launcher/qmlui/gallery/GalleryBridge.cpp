@@ -173,8 +173,8 @@ void GalleryBridge::fetch(const QUrl& url, qint64 maxBytes, Done done)
             reply->abort();
         }
     });
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     connect(reply, &QNetworkReply::finished, this, [reply, done, tooBig] {
-        reply->deleteLater();
         if (*tooBig) {
             done({}, tr("The file is too big."));
         } else if (reply->error() != QNetworkReply::NoError) {
@@ -354,7 +354,8 @@ bool GalleryBridge::loadIndex(const QByteArray& data, const QUrl& base, QString*
 void GalleryBridge::fillThemeColors()
 {
     const int gen = m_generation;
-    for (const auto& v : std::as_const(m_items)) {
+    const QVariantList itemsSnapshot = m_items;
+    for (const auto& v : itemsSnapshot) {
         const QVariantMap item = v.toMap();
         if (item.value("type") != "theme" || item.contains("colors")) {
             continue;

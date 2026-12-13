@@ -1183,21 +1183,6 @@ foreach(asset ${QMLUI_ASSETS})
 endforeach()
 string(APPEND QMLUI_QRC_BODY "    </qresource>\n</RCC>\n")
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qmlui.qrc" CONTENT "${QMLUI_QRC_BODY}")
-set(LAUNCHER_SOURCES
-    ${LAUNCHER_SOURCES}
-    qmlui/AccountsModel.cpp
-    qmlui/AccountsModel.h
-    qmlui/ImageProviders.cpp
-    qmlui/ImageProviders.h
-    qmlui/InstancesModel.cpp
-    qmlui/InstancesModel.h
-    qmlui/LauncherBridge.cpp
-    qmlui/LauncherBridge.h
-    qmlui/QmlShell.cpp
-    qmlui/QmlShell.h
-    qmlui/UiTheme.cpp
-    qmlui/UiTheme.h
-)
 
 if (NOT Apple)
     set(LAUNCHER_SOURCES
@@ -1316,7 +1301,6 @@ target_link_libraries(Launcher_logic
     Qt${QT_VERSION_MAJOR}::QuickControls2
     Qt${QT_VERSION_MAJOR}::Quick3D
     Qt${QT_VERSION_MAJOR}::Multimedia
-    Qt${QT_VERSION_MAJOR}::Quick3D
     ${Launcher_QT_DBUS}
     ${Launcher_QT_LIBS}
 )

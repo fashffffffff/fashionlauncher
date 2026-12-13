@@ -37,6 +37,8 @@ class CrashDoctor : public QObject {
     Q_INVOKABLE bool takePending();
     /// Analyze an instance's log: the live log of its last launch, else logs/latest.log (+ a fresh crash report)
     Q_INVOKABLE bool analyzeInstance(const QString& instanceId);
+    /// Same diagnosis as analyzeInstance without mutating UI report state (safe for MCP/CLI)
+    QVariantMap diagnoseInstance(const QString& instanceId) const;
     /// Analyze any log file for an instance (debug entry: FFPRISM_PAGE=crash:<id>:<path>)
     Q_INVOKABLE bool analyzeFile(const QString& instanceId, const QString& path);
     Q_INVOKABLE void copyText(const QString& text) const;

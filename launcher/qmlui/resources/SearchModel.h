@@ -150,7 +150,7 @@ class SearchModel : public QAbstractListModel {
     void scheduleSearch();
     void runSearch(bool append);
     void loadCategories();
-    void loadVersions(int row, std::function<void()> then = {});
+    void loadVersions(int row, std::function<void()> then = {}, std::function<void()> failed = {});
     void loadPackVersions(const ModPlatform::IndexedPack::Ptr& pack, std::function<void()> then, std::function<void()> failed = {});
     void runQueue();
     void queueStepDone(const QString& projectId);

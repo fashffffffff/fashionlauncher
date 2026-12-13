@@ -132,6 +132,7 @@ void SearchModel::setInstanceId(const QString& id)
     }
     clearPicks();  // picks and the batch belong to the instance they were made for
     m_queue.clear();
+    m_queueCurrent.clear();
     attachFolder();
     emit instanceChanged();
     scheduleSearch();
@@ -146,6 +147,7 @@ void SearchModel::setKind(const QString& k)
     m_category.clear();
     clearPicks();
     m_queue.clear();
+    m_queueCurrent.clear();
     attachFolder();
     emit kindChanged();
     emit categoryChanged();
@@ -415,8 +417,9 @@ void SearchModel::loadCategories()
         m_categories = out;
         emit categoriesChanged();
     });
-    connect(task.get(), &Task::finished, this, [this, task] {
-        if (m_categoryJob == task) {
+    auto weakCat = task.toWeakRef();
+    connect(task.get(), &Task::finished, this, [this, weakCat] {
+        if (m_categoryJob == weakCat.lock()) {
             m_categoryJob.reset();
         }
     });
@@ -486,12 +489,15 @@ QVariantMap SearchModel::selected() const
     };
 }
 
-void SearchModel::loadVersions(int row, std::function<void()> then)
+void SearchModel::loadVersions(int row, std::function<void()> then, std::function<void()> failed)
 {
     if (row < 0 || row >= m_packs.size()) {
+        if (failed) {
+            failed();
+        }
         return;
     }
-    loadPackVersions(m_packs.at(row), std::move(then));
+    loadPackVersions(m_packs.at(row), std::move(then), std::move(failed));
 }
 
 void SearchModel::loadPackVersions(const ModPlatform::IndexedPack::Ptr& pack, std::function<void()> then, std::function<void()> failed)
@@ -586,15 +592,22 @@ void SearchModel::install(int row, int versionIndex)
         // Fetch versions first, then take the newest compatible one.
         m_installing.insert(id, -1);
         notifyProject(id);
-        loadVersions(row, [this, pack, id] {
-            m_installing.remove(id);
-            if (pack->versions.isEmpty()) {
+        loadVersions(
+            row,
+            [this, pack, id] {
+                m_installing.remove(id);
+                if (pack->versions.isEmpty()) {
+                    notifyProject(id);
+                    emit message(tr("“%1” has no version for this instance").arg(pack->name), true);
+                    return;
+                }
+                startInstall(pack, pack->versions.first());
+            },
+            [this, pack, id] {
+                m_installing.remove(id);
                 notifyProject(id);
-                emit message(tr("“%1” has no version for this instance").arg(pack->name), true);
-                return;
-            }
-            startInstall(pack, pack->versions.first());
-        });
+                emit message(tr("Could not get the versions of “%1”").arg(pack->name), true);
+            });
         return;
     }
     if (pack->versions.isEmpty()) {
